@@ -1,0 +1,16 @@
+# {{.Name}}
+
+This standalone Go CLI starter prints the project name on stdout. Build and
+test with Go 1.22 or later; there are no external dependencies.
+
+```sh
+GOTOOLCHAIN=local GOPROXY=off go test ./...
+GOTOOLCHAIN=local GOPROXY=off go build -o {{.Executable}} ./cmd/{{.Executable}}
+./{{.Executable}}
+```
+
+On Windows, build with `go build -o {{.Executable}}.exe ./cmd/{{.Executable}}`
+and run `.\{{.Executable}}.exe`.
+
+See the [design](docs/design.md) and [task index](docs/odd/README.md).
+Rendered from `{{.Template}}`. SkeleFoo is not needed to build or run it.

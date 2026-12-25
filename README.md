@@ -4,7 +4,7 @@
 
 SkeleFoo brings together engineering practices and developer tools for Skele projects. It covers both how we build software and how our products expose capabilities to people and agents.
 
-**Status — Unreleased.** The offline Go CLI provides discovery, version information and read-only local skill inspection and installation previews. Standards remain proposals unless explicitly adopted.
+**Status — Unreleased.** The offline Go CLI provides discovery, version information, local skill inspection and read-only previews for skill installation and Go CLI projects. Standards remain proposals unless explicitly adopted.
 
 ## Try the CLI
 
@@ -29,6 +29,15 @@ Point to one directory containing `SKILL.md`, not a repository of skills. The ta
 ```
 
 See [inspection and preview](docs/odd/FOO-002A.md) for accepted inputs and limitations.
+
+### Preview a new Go CLI
+
+```sh
+./skelefoo init ./skelequill --profile go-cli --name SkeleQuill \
+  --id quill --module github.com/pablobernardo/skelequill --dry-run
+```
+
+Add `--format json` to compare file paths and SHA-256 digests in automation. The destination is the project directory itself. [Project preview](docs/odd/FOO-006A.1.md) requires `--dry-run` and creates nothing.
 
 ## What we want to make easier
 

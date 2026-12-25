@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/pablobernardo/skelefoo/internal/projectinit"
 	"github.com/pablobernardo/skelefoo/internal/skills"
 )
 
@@ -60,6 +61,7 @@ var discovery = struct {
 				{dryRunFlag, "Preview only; required. Actual installation is unavailable."},
 			},
 		},
+		initInfo,
 	},
 	Options: []optionInfo{
 		{helpFlag, "Show this help."},
@@ -68,10 +70,10 @@ var discovery = struct {
 	Formats:     []string{humanFormat, jsonFormat},
 	Constraints: "No command needs a project or network, or writes files. " + inspectionLimit,
 	ExitCodes: map[int]string{
-		0: "success", failureExit: "output write failure or skill operation failure", conflictExit: "preview has conflicts",
+		0: "success", failureExit: "output write failure or local operation failure", conflictExit: "preview has conflicts",
 		usageExit: "usage error (unknown command, invalid argument or invalid format)",
 	},
-	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed},
+	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed, initPreviewFailed},
 }
 
 type diagnostic struct {
@@ -87,7 +89,7 @@ type envelope struct {
 	Error      *diagnostic `json:"error,omitempty"`
 }
 
-func parse(args []string) (command, source, target string, jsonMode bool, problem *diagnostic) {
+func parse(args []string) (command, source, target string, project initOptions, jsonMode bool, problem *diagnostic) {
 	var helpCount int
 	var seenFormat, seenSkillVerb, seenTarget, dryRun bool
 	fail := func(id, format string, values ...any) {
@@ -101,7 +103,7 @@ func parse(args []string) (command, source, target string, jsonMode bool, proble
 		switch {
 		case arg == helpFlag:
 			helpCount++
-			if helpCount > 1 && (command == skillsGroup || command == inspectCommand || command == installCommand) {
+			if helpCount > 1 && (command == skillsGroup || command == inspectCommand || command == installCommand || command == initCommand) {
 				fail(invalidArgument, "Specify --help only once.")
 			}
 		case arg == formatFlag:
@@ -120,6 +122,12 @@ func parse(args []string) (command, source, target string, jsonMode bool, proble
 			case humanFormat:
 			default:
 				fail(invalidFormat, "Invalid format: %q. Expected human or json.", args[i])
+			}
+		case command == initCommand:
+			consumed, message := project.consume(args[i:])
+			i += consumed - 1
+			if message != "" {
+				fail(invalidArgument, "%s", message)
 			}
 		case command == installCommand && arg == dryRunFlag:
 			if dryRun {
@@ -153,7 +161,7 @@ func parse(args []string) (command, source, target string, jsonMode bool, proble
 			source = arg
 		case command != "":
 			fail(invalidArgument, "Invalid argument: %q.", arg)
-		case arg == skillsGroup:
+		case arg == skillsGroup || arg == initCommand:
 			command = arg
 			if helpCount > 1 {
 				fail(invalidArgument, "Specify --help only once.")
@@ -171,6 +179,17 @@ func parse(args []string) (command, source, target string, jsonMode bool, proble
 				fail(unknownCommand, "Unknown command: %q.", command)
 			}
 		}
+	}
+	if command == initCommand {
+		if helpCount == 0 || project != (initOptions{}) {
+			if message := project.missing(); message != "" {
+				fail(invalidArgument, "%s", message)
+			}
+		}
+		if helpCount > 0 && problem == nil {
+			command = helpCommand
+		}
+		return
 	}
 	if command == "" || (helpCount > 0 && problem == nil && source == "" && !seenTarget && !dryRun) {
 		command = helpCommand
@@ -227,11 +246,14 @@ func helpText() string {
 }
 
 func run(args []string) int {
-	command, source, target, jsonMode, problem := parse(args)
+	command, source, target, project, jsonMode, problem := parse(args)
 	var report skills.Report
+	var plan projectinit.Plan
 	exit := 0
 	if problem != nil {
 		exit = usageExit
+	} else if command == initCommand {
+		plan, problem, exit = runInit(project.Input)
 	} else if command == inspectCommand || command == installCommand {
 		report, problem, exit = runSkill(command, source, target)
 	}
@@ -247,6 +269,8 @@ func run(args []string) int {
 				output.Result = map[string]string{"version": version}
 			case inspectCommand, installCommand:
 				output.Result = report
+			case initCommand:
+				output.Result = plan
 			}
 		}
 		err = json.NewEncoder(os.Stdout).Encode(output)
@@ -258,6 +282,8 @@ func run(args []string) int {
 			_, err = fmt.Println(version)
 		case command == helpCommand:
 			_, err = fmt.Print(helpText())
+		case command == initCommand:
+			_, err = fmt.Print(initText(plan))
 		default:
 			_, err = fmt.Print(skillText(report))
 		}
