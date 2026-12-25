@@ -35,6 +35,7 @@ These priorities guide exploration, not detailed implementation commitments. Def
 | Task | Direction | Example check |
 | --- | --- | --- |
 | FOO-001 | Standalone Go CLI | Discover help and version offline outside a repository; distinguish usage errors using the [proposed CLI profile](engineering/intelligent-tooling.md). |
+| FOO-001A | [Skele Filesystem Layout v1](engineering/filesystem-layout.md) | Review proposed paths and ownership against existing contracts without changing the CLI. |
 | FOO-002A | Local skill inspection and preview | Compare human and machine previews without writes or execution. |
 | FOO-002B | Safe local skill installation | Check authorization, stale previews, repeats, collisions and interruptions in an isolated directory. |
 | FOO-002C | Installation from Git repositories | Reproduce pinned content after upstream changes. |
