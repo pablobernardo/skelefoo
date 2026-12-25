@@ -55,3 +55,11 @@ Writing skills and validating standards are future work. Any future network oper
 3. Check [governance](GOVERNANCE.md) before proposing a rule or publishing work.
 
 See the [task index](docs/odd/README.md) for status. Agent instructions live in [AGENTS.md](AGENTS.md).
+
+## Built with Gentle AI
+
+SkeleFoo is being built with [Gentle AI](https://github.com/Gentleman-Programming/gentle-ai#built-with-gentle-ai).
+
+<a href="https://github.com/Gentleman-Programming/gentle-ai">
+  <img width="220" src="https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png" alt="Built with Gentle-AI" />
+</a>
