@@ -1,0 +1,21 @@
+# Design
+
+Use SkeleFoo's principles as design guidance, not automatic requirements:
+
+- P01 · Keep authoritative decisions deterministic.
+- P02 · Use intelligence only where it improves a defined operation.
+- P03 · Make input, output, error and compatibility contracts explicit.
+- P04 · Bound effects and favor secure, private defaults and least privilege.
+- P05 · Independently verify observable outcomes and report limits.
+- P06 · Prefer local, composable operations without unnecessary services.
+- P07 · Add complexity only for demonstrated needs.
+
+Track development, authoring and runtime uses of AI separately. The starter
+needs no AI at runtime. Separate results (stdout) from diagnostics (stderr)
+and use exit status to signal failure. Add a machine-readable contract when
+a structured operation needs one.
+
+No state directory is needed. If adopting Skele Filesystem Layout v1 later,
+keep project files in their chosen location and isolate product-owned state
+under the product ID `{{.ID}}`. Do not claim shared or user-owned files or store
+private data in the repository.

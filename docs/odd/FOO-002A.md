@@ -1,6 +1,6 @@
 # FOO-002A — Local skill inspection and installation preview
 
-**Candidate.** Inspect one local skill or plan its placement. No command in this increment installs a skill. See the [CLI examples](../../README.md#inspect-a-local-skill).
+**Implemented (unreleased).** Inspect one local skill or plan its placement. No command in this increment installs a skill. See the [CLI examples](../../README.md#inspect-a-local-skill).
 
 ## Inputs and trust boundary
 

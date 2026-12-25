@@ -15,6 +15,7 @@ import (
 const humanHelp = `Usage: skelefoo [help|version] [--help] [--format human|json]
        skelefoo skills inspect <source> [--help] [--format human|json]
        skelefoo skills install <source> --target <directory> --dry-run [--help] [--format human|json]
+       skelefoo init <destination> --profile go-cli --name <name> --id <id> --module <path> --dry-run [--help] [--format human|json]
 
 Commands:
   help     Show available commands and usage.
@@ -23,13 +24,19 @@ Commands:
   skills install  Preview installation of a local skill without writing files.
     --target  Installation root; required for preview.
     --dry-run  Preview only; required. Actual installation is unavailable.
+  init     Preview a standalone Go CLI project without writing files.
+    --profile  Project profile; go-cli is required.
+    --name  Project display name; required.
+    --id  Product ID; required.
+    --module  Go module path; required.
+    --dry-run  Preview only; required. Actual initialization is unavailable.
 
 Options:
   --help    Show this help.
   --format  Select human (default) or json output; specify once.
 
 No command needs a project or network, or writes files. Structural inspection is not a safety guarantee or a complete compatibility check.
-Exit codes: 0 success; 1 output write failure or skill operation failure; 2 preview has conflicts; 3 usage error (unknown command, invalid argument or invalid format).
+Exit codes: 0 success; 1 output write failure or local operation failure; 2 preview has conflicts; 3 usage error (unknown command, invalid argument or invalid format).
 `
 
 const jsonHelp = `{
@@ -41,6 +48,11 @@ const jsonHelp = `{
       {"name":"skills install","summary":"Preview installation of a local skill without writing files.","usage":"skills install <source> --target <directory> --dry-run","options":[
         {"name":"--target","description":"Installation root; required for preview."},
         {"name":"--dry-run","description":"Preview only; required. Actual installation is unavailable."}
+      ]},
+      {"name":"init","summary":"Preview a standalone Go CLI project without writing files.","usage":"init <destination> --profile go-cli --name <name> --id <id> --module <path> --dry-run","options":[
+        {"name":"--profile","description":"Project profile; go-cli is required."}, {"name":"--name","description":"Project display name; required."},
+        {"name":"--id","description":"Product ID; required."}, {"name":"--module","description":"Go module path; required."},
+        {"name":"--dry-run","description":"Preview only; required. Actual initialization is unavailable."}
       ]}
     ],
     "options":[
@@ -49,8 +61,8 @@ const jsonHelp = `{
     ],
     "formats":["human","json"],
     "constraints":"No command needs a project or network, or writes files. Structural inspection is not a safety guarantee or a complete compatibility check.",
-    "exit_codes":{"0":"success","1":"output write failure or skill operation failure","2":"preview has conflicts","3":"usage error (unknown command, invalid argument or invalid format)"},
-    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed"]
+    "exit_codes":{"0":"success","1":"output write failure or local operation failure","2":"preview has conflicts","3":"usage error (unknown command, invalid argument or invalid format)"},
+    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed"]
   }
 }`
 
@@ -84,6 +96,8 @@ func TestStandaloneCLI(t *testing.T) {
 		{name: "skills group help", args: []string{"skills", "--help"}, stdout: humanHelp},
 		{name: "preview help without operands", args: []string{"skills", "install", "--help", "--format", "json"}, stdout: jsonHelp, jsonOutput: true},
 		{name: "inspect help without operands", args: []string{"skills", "inspect", "--help"}, stdout: humanHelp},
+		{name: "init help without operands", args: []string{"init", "--help"}, stdout: humanHelp},
+		{name: "JSON init help without operands", args: []string{"--format", "json", "init", "--help"}, stdout: jsonHelp, jsonOutput: true},
 		{name: "human version", args: []string{"version"}, stdout: "dev\n"},
 		{name: "explicit human", args: []string{"--format", "human", "version"}, stdout: "dev\n"},
 		{name: "JSON discovery", args: []string{"help", "--format", "json"}, stdout: jsonHelp, jsonOutput: true},
@@ -143,6 +157,7 @@ func TestStandaloneCLI(t *testing.T) {
 		})
 	}
 	t.Run("local skills", func(t *testing.T) { testSkillCLI(t, binary) })
+	t.Run("project init", func(t *testing.T) { testInitCLI(t, binary) })
 }
 
 func assertJSON(t *testing.T, stdout, expected string) {
