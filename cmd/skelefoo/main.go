@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/pablobernardo/skelefoo/internal/skills"
 )
 
 const (
-	apiVersion = "v1"
-	version    = "dev"
-	writeExit  = 1
-	usageExit  = 3
+	apiVersion   = "v1"
+	version      = "dev"
+	failureExit  = 1
+	conflictExit = 2
+	usageExit    = 3
 
 	helpCommand    = "help"
 	versionCommand = "version"
@@ -26,8 +29,10 @@ const (
 )
 
 type commandInfo struct {
-	Name    string `json:"name"`
-	Summary string `json:"summary"`
+	Name    string       `json:"name"`
+	Summary string       `json:"summary"`
+	Usage   string       `json:"usage,omitempty"`
+	Options []optionInfo `json:"options,omitempty"`
 }
 
 type optionInfo struct {
@@ -44,17 +49,29 @@ var discovery = struct {
 	ErrorIDs    []string       `json:"error_ids"`
 }{
 	Commands: []commandInfo{
-		{helpCommand, "Show available commands and usage."},
-		{versionCommand, "Show the development version."},
+		{Name: helpCommand, Summary: "Show available commands and usage."},
+		{Name: versionCommand, Summary: "Show the development version."},
+		{Name: inspectName, Summary: "Inspect a local skill structurally.", Usage: inspectName + " <source>"},
+		{
+			Name: installName, Summary: "Preview installation of a local skill without writing files.",
+			Usage: installName + " <source> " + targetFlag + " <directory> " + dryRunFlag,
+			Options: []optionInfo{
+				{targetFlag, "Installation root; required for preview."},
+				{dryRunFlag, "Preview only; required. Actual installation is unavailable."},
+			},
+		},
 	},
 	Options: []optionInfo{
 		{helpFlag, "Show this help."},
 		{formatFlag, "Select human (default) or json output; specify once."},
 	},
 	Formats:     []string{humanFormat, jsonFormat},
-	Constraints: "No command takes positional arguments, needs a project or network, or writes files.",
-	ExitCodes:   map[int]string{0: "success", writeExit: "output write failure", usageExit: "usage error (unknown command, invalid argument or invalid format)"},
-	ErrorIDs:    []string{unknownCommand, invalidArgument, invalidFormat},
+	Constraints: "No command needs a project or network, or writes files. " + inspectionLimit,
+	ExitCodes: map[int]string{
+		0: "success", failureExit: "output write failure or skill operation failure", conflictExit: "preview has conflicts",
+		usageExit: "usage error (unknown command, invalid argument or invalid format)",
+	},
+	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed},
 }
 
 type diagnostic struct {
@@ -70,8 +87,9 @@ type envelope struct {
 	Error      *diagnostic `json:"error,omitempty"`
 }
 
-func parse(args []string) (command string, jsonMode bool, problem *diagnostic) {
-	var showHelp, seenFormat bool
+func parse(args []string) (command, source, target string, jsonMode bool, problem *diagnostic) {
+	var helpCount int
+	var seenFormat, seenSkillVerb, seenTarget, dryRun bool
 	fail := func(id, format string, values ...any) {
 		if problem == nil {
 			problem = &diagnostic{id, fmt.Sprintf(format, values...)}
@@ -82,7 +100,10 @@ func parse(args []string) (command string, jsonMode bool, problem *diagnostic) {
 		arg := args[i]
 		switch {
 		case arg == helpFlag:
-			showHelp = true
+			helpCount++
+			if helpCount > 1 && (command == skillsGroup || command == inspectCommand || command == installCommand) {
+				fail(invalidArgument, "Specify --help only once.")
+			}
 		case arg == formatFlag:
 			if seenFormat {
 				fail(invalidArgument, "Specify --format only once.")
@@ -100,13 +121,48 @@ func parse(args []string) (command string, jsonMode bool, problem *diagnostic) {
 			default:
 				fail(invalidFormat, "Invalid format: %q. Expected human or json.", args[i])
 			}
-		case arg == "" || strings.HasPrefix(arg, "-") || command != "":
+		case command == installCommand && arg == dryRunFlag:
+			if dryRun {
+				fail(invalidArgument, "Specify --dry-run only once.")
+			}
+			dryRun = true
+		case command == installCommand && arg == targetFlag:
+			if seenTarget {
+				fail(invalidArgument, "Specify --target only once.")
+			}
+			seenTarget = true
+			if i+1 == len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "-") {
+				fail(invalidArgument, "Missing value for --target. Expected an installation root directory.")
+				continue
+			}
+			i++
+			target = args[i]
+		case arg == "" || strings.HasPrefix(arg, "-"):
 			fail(invalidArgument, "Invalid argument: %q.", arg)
+		case command == skillsGroup && !seenSkillVerb:
+			seenSkillVerb = true
+			switch arg {
+			case inspectVerb:
+				command = inspectCommand
+			case installVerb:
+				command = installCommand
+			default:
+				fail(unknownCommand, "Unknown command: %q.", skillsGroup+" "+arg)
+			}
+		case (command == inspectCommand || command == installCommand) && source == "":
+			source = arg
+		case command != "":
+			fail(invalidArgument, "Invalid argument: %q.", arg)
+		case arg == skillsGroup:
+			command = arg
+			if helpCount > 1 {
+				fail(invalidArgument, "Specify --help only once.")
+			}
 		default:
 			command = arg
 			known := false
 			for _, entry := range discovery.Commands {
-				if entry.Name == command {
+				if entry.Usage == "" && entry.Name == command {
 					known = true
 					break
 				}
@@ -116,7 +172,25 @@ func parse(args []string) (command string, jsonMode bool, problem *diagnostic) {
 			}
 		}
 	}
-	if command == "" || (showHelp && problem == nil) {
+	if command == "" || (helpCount > 0 && problem == nil && source == "" && !seenTarget && !dryRun) {
+		command = helpCommand
+		return
+	}
+	if command == installCommand {
+		if !dryRun {
+			fail(invalidArgument, "Specify --dry-run. Actual installation is unavailable.")
+		}
+		if target == "" {
+			fail(invalidArgument, "Specify --target <directory>.")
+		}
+	}
+	switch {
+	case command == skillsGroup:
+		fail(invalidArgument, "Specify skills inspect or skills install.")
+	case (command == inspectCommand || command == installCommand) && source == "":
+		fail(invalidArgument, "Specify a skill source.")
+	}
+	if helpCount > 0 && problem == nil {
 		command = helpCommand
 	}
 	return
@@ -126,23 +200,42 @@ func helpText() string {
 	var out strings.Builder
 	var names []string
 	for _, command := range discovery.Commands {
-		names = append(names, command.Name)
+		if command.Usage == "" {
+			names = append(names, command.Name)
+		}
 	}
-	fmt.Fprintf(&out, "Usage: skelefoo [%s] [%s] [%s %s]\n", strings.Join(names, "|"), helpFlag, formatFlag, strings.Join(discovery.Formats, "|"))
+	globalUsage := fmt.Sprintf("[%s] [%s %s]", helpFlag, formatFlag, strings.Join(discovery.Formats, "|"))
+	fmt.Fprintf(&out, "Usage: skelefoo [%s] %s\n", strings.Join(names, "|"), globalUsage)
+	for _, command := range discovery.Commands {
+		if command.Usage != "" {
+			fmt.Fprintf(&out, "       skelefoo %s %s\n", command.Usage, globalUsage)
+		}
+	}
 	out.WriteString("\nCommands:\n")
 	for _, command := range discovery.Commands {
 		fmt.Fprintf(&out, "  %-7s  %s\n", command.Name, command.Summary)
+		for _, option := range command.Options {
+			fmt.Fprintf(&out, "    %s  %s\n", option.Name, option.Description)
+		}
 	}
 	out.WriteString("\nOptions:\n")
 	for _, option := range discovery.Options {
 		fmt.Fprintf(&out, "  %-8s  %s\n", option.Name, option.Description)
 	}
-	fmt.Fprintf(&out, "\n%s\nExit codes: 0 %s; %d %s; %d %s.\n", discovery.Constraints, discovery.ExitCodes[0], writeExit, discovery.ExitCodes[writeExit], usageExit, discovery.ExitCodes[usageExit])
+	fmt.Fprintf(&out, "\n%s\nExit codes: 0 %s; %d %s; %d %s; %d %s.\n", discovery.Constraints, discovery.ExitCodes[0], failureExit, discovery.ExitCodes[failureExit], conflictExit, discovery.ExitCodes[conflictExit], usageExit, discovery.ExitCodes[usageExit])
 	return out.String()
 }
 
 func run(args []string) int {
-	command, jsonMode, problem := parse(args)
+	command, source, target, jsonMode, problem := parse(args)
+	var report skills.Report
+	exit := 0
+	if problem != nil {
+		exit = usageExit
+	} else if command == inspectCommand || command == installCommand {
+		report, problem, exit = runSkill(command, source, target)
+	}
+
 	var err error
 	if jsonMode {
 		output := envelope{APIVersion: apiVersion, Command: command, OK: problem == nil, Error: problem}
@@ -152,23 +245,27 @@ func run(args []string) int {
 				output.Result = discovery
 			case versionCommand:
 				output.Result = map[string]string{"version": version}
+			case inspectCommand, installCommand:
+				output.Result = report
 			}
 		}
 		err = json.NewEncoder(os.Stdout).Encode(output)
-	} else if problem != nil {
-		_, err = fmt.Fprintln(os.Stderr, problem.Message)
-	} else if command == versionCommand {
-		_, err = fmt.Println(version)
 	} else {
-		_, err = fmt.Print(helpText())
+		switch {
+		case problem != nil:
+			_, err = fmt.Fprintln(os.Stderr, problem.Message)
+		case command == versionCommand:
+			_, err = fmt.Println(version)
+		case command == helpCommand:
+			_, err = fmt.Print(helpText())
+		default:
+			_, err = fmt.Print(skillText(report))
+		}
 	}
 	if err != nil {
-		return writeExit
+		return failureExit
 	}
-	if problem != nil {
-		return usageExit
-	}
-	return 0
+	return exit
 }
 
 func main() {

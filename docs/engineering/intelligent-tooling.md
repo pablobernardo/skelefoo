@@ -27,36 +27,13 @@ Use a single authoritative definition of operations where practical. CLI, API, M
 
 ### Proposed CLI profile for SkeleFoo
 
-FOO-001 will refine this proposal based on an existing CLI contract. It does not change existing projects or prescribe formats for MCP, APIs or other interfaces.
+[FOO-001](../odd/FOO-001.md) implements discovery and version reporting. [FOO-002A](../odd/FOO-002A.md) extends the profile to local inspection and preview. Other projects and interfaces retain their own formats.
 
 Use the same command definitions for human help and `help --format json`. Advertise only implemented commands, with arguments, constraints, effects, prerequisites, output formats, exit codes and stable error identifiers.
 
 Human output is the default. In JSON mode, emit exactly one JSON document on stdout on success or failure, without terminal formatting, and leave stderr empty. Keep human diagnostics outside JSON mode.
 
-Illustrative inspection (exit 0):
-
-```json
-{
-  "api_version": "v1",
-  "command": "skills.inspect",
-  "ok": true,
-  "result": { "name": "example-skill", "requirements": [] }
-}
-```
-
-Illustrative installation refusal (exit 1):
-
-```json
-{
-  "api_version": "v1",
-  "command": "skills.install",
-  "ok": false,
-  "error": {
-    "id": "skill.destination-conflict",
-    "message": "The destination already exists."
-  }
-}
-```
+A completed installation preview with an occupied destination returns `command: "skills.install"`, `ok: true`, a `result` containing `conflicts` and exit 2. Omitting `--dry-run` is a usage error (exit 3), not a request to write.
 
 Use `ok` to distinguish a completed command with a `result` from a failed command with an `error`. Branch on `error.id`, not the human-readable `error.message`. A successful query can report an unavailable target with `ok: true` and exit 2. That is a negative operational outcome, not a failure to run the query.
 
