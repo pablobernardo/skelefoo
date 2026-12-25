@@ -4,11 +4,11 @@
 
 SkeleFoo brings together engineering practices and developer tools for Skele projects. It covers both how we build software and how our products expose capabilities to people and agents.
 
-**Status — Unreleased.** The offline Go CLI provides discovery, version information, local skill inspection and read-only previews for skill installation and Go CLI projects. Standards remain proposals unless explicitly adopted.
+**Status — Unreleased.** The offline Go CLI can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
 
 ## Try the CLI
 
-Build from the repository root with Go 1.22 or later. The offline build requires the pinned YAML module in the Go module cache:
+Build from the repository root with Go 1.24 or later. The offline build requires the pinned YAML and `golang.org/x/sys` modules in the Go module cache:
 
 ```sh
 GOTOOLCHAIN=local GOPROXY=off go build -o skelefoo ./cmd/skelefoo
@@ -17,7 +17,7 @@ GOTOOLCHAIN=local GOPROXY=off go build -o skelefoo ./cmd/skelefoo
 ./skelefoo help --format json
 ```
 
-The executable works offline outside a repository. Human output is the default. Use `--format json` for one v1 JSON object on stdout, including usage diagnostics. Exit codes: `0` success, `1` input or local failure (discard incomplete output), `2` completed preview with conflicts, `3` incorrect usage. See [CLI basics](docs/odd/FOO-001.md).
+The executable works offline outside a repository. Human output is the default. Use `--format json` for one v1 JSON object on stdout, including usage diagnostics. Exit codes: `0` success, `1` input or local failure (discard incomplete output), `2` conflict, `3` incorrect usage. See [CLI basics](docs/odd/FOO-001.md).
 
 ### Inspect a local skill
 
@@ -30,14 +30,14 @@ Point to one directory containing `SKILL.md`, not a repository of skills. The ta
 
 See [inspection and preview](docs/odd/FOO-002A.md) for accepted inputs and limitations.
 
-### Preview a new Go CLI
+### Preview or generate a new Go CLI
 
 ```sh
-./skelefoo init ./skelequill --profile go-cli --name SkeleQuill \
-  --id quill --module github.com/pablobernardo/skelequill --dry-run
+./skelefoo init ./example --profile go-cli --name Example \
+  --id example --module example.com/example --dry-run
 ```
 
-Add `--format json` to compare file paths and SHA-256 digests in automation. The destination is the project directory itself. [Project preview](docs/odd/FOO-006A.1.md) requires `--dry-run` and creates nothing.
+Add `--format json` to compare file paths and SHA-256 digests in automation. The destination is the project directory itself. **Keep `--dry-run` to preview without writing.** Removing it now [generates the project](docs/odd/FOO-006A.2.md) on macOS ARM64 only. Use a nonexistent destination under a stable local parent. You must prevent changes by other processes to the parent chain and the entire workspace, including staging, until completion. Inspect any reported partial directory before retrying.
 
 ## What we want to make easier
 

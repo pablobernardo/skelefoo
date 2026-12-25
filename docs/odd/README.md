@@ -6,6 +6,7 @@
 | [FOO-001](FOO-001.md) | Implemented (unreleased) | Standalone offline Go CLI with help, development version and v1 JSON usage diagnostics |
 | [FOO-001A](FOO-001A.md) | Proposed | Skele Filesystem Layout v1: installation, storage and ownership conventions |
 | [FOO-002A](FOO-002A.md) | Implemented (unreleased) | Inspect one local skill and preview its installation without writing files |
-| [FOO-006A.1](FOO-006A.1.md) | Candidate | Preview a deterministic `go-cli` starter without creating a project |
+| [FOO-006A.1](FOO-006A.1.md) | Implemented (unreleased) | Preview a deterministic `go-cli` starter without creating a project |
+| [FOO-006A.2](FOO-006A.2.md) | Candidate | Generate and verify a local `go-cli` project without overwriting files |
 
 Future work is listed in the [roadmap](../design.md). Add a task when it becomes actionable.

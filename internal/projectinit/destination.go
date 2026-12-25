@@ -10,35 +10,34 @@ import (
 	"unicode/utf8"
 )
 
-func inspectDestination(input string) (string, bool, error) {
+func absoluteDestination(input string) (string, error) {
 	if strings.TrimSpace(input) == "" || !utf8.ValidString(input) || strings.ContainsRune(input, 0) {
-		return "", false, errors.New("expected a nonempty UTF-8 local path")
+		return "", errors.New("expected a nonempty UTF-8 local path")
 	}
 	slashed := filepath.ToSlash(input)
 	volume := filepath.VolumeName(slashed)
 	path := slashed[len(volume):]
 	if strings.HasPrefix(slashed, "//") || strings.ContainsAny(path, ":\\") ||
 		((volume != "" || strings.HasPrefix(path, "/")) && !filepath.IsAbs(input)) {
-		return "", false, errors.New("expected a local path without remote or ambiguous syntax")
+		return "", errors.New("expected a local path without remote or ambiguous syntax")
 	}
 	for _, part := range strings.Split(path, "/") {
 		if part == ".." {
-			return "", false, errors.New("parent traversal is not supported")
+			return "", errors.New("parent traversal is not supported")
 		}
 		if filepath.Separator == '\\' && part != "" && part != "." &&
 			(!filepath.IsLocal(part) || strings.TrimRight(part, " .") != part) {
-			return "", false, errors.New("ambiguous local path component")
+			return "", errors.New("ambiguous local path component")
 		}
 	}
 	abs, err := filepath.Abs(input)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	if !utf8.ValidString(abs) || strings.HasPrefix(filepath.ToSlash(abs), "//") {
-		return "", false, errors.New("expected an absolute UTF-8 local path")
+		return "", errors.New("expected an absolute UTF-8 local path")
 	}
-	occupied, err := occupiedDestination(abs)
-	return abs, occupied, err
+	return abs, nil
 }
 
 // Check ancestors before looking up children, without traversing links.
@@ -65,7 +64,7 @@ func occupiedDestination(path string) (bool, error) {
 			return false, fmt.Errorf("not a regular file or directory: %q", entry)
 		}
 	}
-	dir, err := os.Open(path)
+	dir, err := openPreviewDir(path)
 	if err != nil {
 		return false, err
 	}

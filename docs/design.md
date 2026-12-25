@@ -38,6 +38,7 @@ These priorities guide exploration, not detailed implementation commitments. Def
 | FOO-001A | [Skele Filesystem Layout v1](engineering/filesystem-layout.md) | Review proposed paths and ownership against existing contracts without changing the CLI. |
 | FOO-002A | Local skill inspection and preview | Compare human and machine previews without writes or execution. |
 | [FOO-006A.1](odd/FOO-006A.1.md) | Preview a new Go CLI before FOO-002B for the first planned consumer, SkeleQuill | Compare deterministic plans and compile the rendered starter in isolation. |
+| [FOO-006A.2](odd/FOO-006A.2.md) | Generate a local Go CLI from the same plan | Compare the files against preview hashes; preserve existing content on conflicts and failures. |
 | FOO-002B | Safe local skill installation | Check authorization, stale previews, repeats, collisions and interruptions in an isolated directory. |
 | FOO-002C | Installation from Git repositories | Reproduce pinned content after upstream changes. |
 | FOO-003 | Inventory, removal and updates | Identify owned files and preserve local edits. |
@@ -46,4 +47,4 @@ These priorities guide exploration, not detailed implementation commitments. Def
 
 - FOO-004 — Standards and project adoption.
 - FOO-005 — Validation and [review budgets](../GOVERNANCE.md).
-- FOO-006 — Remaining initialization work and AI context. Only the offline preview moves forward; writing projects, standards adoption and skill management stay separate.
+- FOO-006 — Remaining initialization work and AI context. Only the offline Go CLI starter moves forward; standards adoption and skill management stay separate.

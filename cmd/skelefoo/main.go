@@ -4,9 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
-	"github.com/pablobernardo/skelefoo/internal/projectinit"
 	"github.com/pablobernardo/skelefoo/internal/skills"
 )
 
@@ -68,12 +69,12 @@ var discovery = struct {
 		{formatFlag, "Select human (default) or json output; specify once."},
 	},
 	Formats:     []string{humanFormat, jsonFormat},
-	Constraints: "No command needs a project or network, or writes files. " + inspectionLimit,
+	Constraints: "No command needs an existing project or network. Only init without --dry-run can write project files; --help never writes. " + inspectionLimit,
 	ExitCodes: map[int]string{
-		0: "success", failureExit: "output write failure or local operation failure", conflictExit: "preview has conflicts",
+		0: "success", failureExit: "output write failure or local operation failure", conflictExit: "operation has conflicts",
 		usageExit: "usage error (unknown command, invalid argument or invalid format)",
 	},
-	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed, initPreviewFailed},
+	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed, initPreviewFailed, initGenerationFailed, initPartial},
 }
 
 type diagnostic struct {
@@ -248,16 +249,20 @@ func helpText() string {
 func run(args []string) int {
 	command, source, target, project, jsonMode, problem := parse(args)
 	var report skills.Report
-	var plan projectinit.Plan
+	var plan initResult
 	exit := 0
 	if problem != nil {
 		exit = usageExit
 	} else if command == initCommand {
-		plan, problem, exit = runInit(project.Input)
+		plan, problem, exit = runInit(project)
 	} else if command == inspectCommand || command == installCommand {
 		report, problem, exit = runSkill(command, source, target)
 	}
 
+	// After writes, a broken output pipe must not kill the process before it can report the side effects.
+	if len(plan.Created) != 0 {
+		signal.Ignore(syscall.SIGPIPE)
+	}
 	var err error
 	if jsonMode {
 		output := envelope{APIVersion: apiVersion, Command: command, OK: problem == nil, Error: problem}
@@ -289,6 +294,13 @@ func run(args []string) int {
 		}
 	}
 	if err != nil {
+		if len(plan.Created) != 0 {
+			if problem != nil && jsonMode {
+				fmt.Fprintln(os.Stderr, problem.Message)
+			}
+			fmt.Fprintf(os.Stderr, "Project initialization wrote entries at %q: %q. Could not report the result: %q. Inspect the destination before continuing.\n",
+				plan.Destination, plan.Created, err.Error())
+		}
 		return failureExit
 	}
 	return exit
