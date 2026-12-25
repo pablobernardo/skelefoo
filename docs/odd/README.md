@@ -8,5 +8,6 @@
 | [FOO-002A](FOO-002A.md) | Implemented (unreleased) | Inspect one local skill and preview its installation without writing files |
 | [FOO-006A.1](FOO-006A.1.md) | Implemented (unreleased) | Preview a deterministic `go-cli` starter without creating a project |
 | [FOO-006A.2](FOO-006A.2.md) | Candidate | Generate and verify a local `go-cli` project without overwriting files |
+| [FOO-REL-000](../engineering/release-channels.md) | Proposed | Separate version contracts, isolate distribution channels and verify release delivery |
 
 Future work is listed in the [roadmap](../design.md). Add a task when it becomes actionable.
