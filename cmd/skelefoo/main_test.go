@@ -15,7 +15,7 @@ import (
 const humanHelp = `Usage: skelefoo [help|version] [--help] [--format human|json]
        skelefoo skills inspect <source> [--help] [--format human|json]
        skelefoo skills install <source> --target <directory> --dry-run [--help] [--format human|json]
-       skelefoo init <destination> --profile go-cli --name <name> --id <id> --module <path> --dry-run [--help] [--format human|json]
+       skelefoo init <destination> --profile go-cli --name <name> --id <id> --module <path> [--dry-run] [--help] [--format human|json]
 
 Commands:
   help     Show available commands and usage.
@@ -24,19 +24,19 @@ Commands:
   skills install  Preview installation of a local skill without writing files.
     --target  Installation root; required for preview.
     --dry-run  Preview only; required. Actual installation is unavailable.
-  init     Preview a standalone Go CLI project without writing files.
+  init     Generate a standalone Go CLI project at a new path under a local parent under exclusive control (macOS ARM64 only).
     --profile  Project profile; go-cli is required.
     --name  Project display name; required.
     --id  Product ID; required.
     --module  Go module path; required.
-    --dry-run  Preview only; required. Actual initialization is unavailable.
+    --dry-run  Preview without writing files.
 
 Options:
   --help    Show this help.
   --format  Select human (default) or json output; specify once.
 
-No command needs a project or network, or writes files. Structural inspection is not a safety guarantee or a complete compatibility check.
-Exit codes: 0 success; 1 output write failure or local operation failure; 2 preview has conflicts; 3 usage error (unknown command, invalid argument or invalid format).
+No command needs an existing project or network. Only init without --dry-run can write project files; --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.
+Exit codes: 0 success; 1 output write failure or local operation failure; 2 operation has conflicts; 3 usage error (unknown command, invalid argument or invalid format).
 `
 
 const jsonHelp = `{
@@ -49,10 +49,10 @@ const jsonHelp = `{
         {"name":"--target","description":"Installation root; required for preview."},
         {"name":"--dry-run","description":"Preview only; required. Actual installation is unavailable."}
       ]},
-      {"name":"init","summary":"Preview a standalone Go CLI project without writing files.","usage":"init <destination> --profile go-cli --name <name> --id <id> --module <path> --dry-run","options":[
+      {"name":"init","summary":"Generate a standalone Go CLI project at a new path under a local parent under exclusive control (macOS ARM64 only).","usage":"init <destination> --profile go-cli --name <name> --id <id> --module <path> [--dry-run]","options":[
         {"name":"--profile","description":"Project profile; go-cli is required."}, {"name":"--name","description":"Project display name; required."},
         {"name":"--id","description":"Product ID; required."}, {"name":"--module","description":"Go module path; required."},
-        {"name":"--dry-run","description":"Preview only; required. Actual initialization is unavailable."}
+        {"name":"--dry-run","description":"Preview without writing files."}
       ]}
     ],
     "options":[
@@ -60,9 +60,9 @@ const jsonHelp = `{
       {"name":"--format","description":"Select human (default) or json output; specify once."}
     ],
     "formats":["human","json"],
-    "constraints":"No command needs a project or network, or writes files. Structural inspection is not a safety guarantee or a complete compatibility check.",
-    "exit_codes":{"0":"success","1":"output write failure or local operation failure","2":"preview has conflicts","3":"usage error (unknown command, invalid argument or invalid format)"},
-    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed"]
+    "constraints":"No command needs an existing project or network. Only init without --dry-run can write project files; --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.",
+    "exit_codes":{"0":"success","1":"output write failure or local operation failure","2":"operation has conflicts","3":"usage error (unknown command, invalid argument or invalid format)"},
+    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed","init.generation-failed","init.partial"]
   }
 }`
 
@@ -174,7 +174,10 @@ func assertJSON(t *testing.T, stdout, expected string) {
 func invokeCLI(t *testing.T, cmd *exec.Cmd, readOnlyStdout bool) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if cmd.Stdout == nil {
+		cmd.Stdout = &stdout
+	}
+	cmd.Stderr = &stderr
 	if readOnlyStdout {
 		sink, err := os.Open(os.DevNull)
 		if err != nil {

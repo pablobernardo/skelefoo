@@ -8,23 +8,25 @@ import (
 )
 
 const (
-	initCommand       = "init"
-	initPreviewFailed = "init.preview-failed"
-	profileFlag       = "--profile"
-	nameFlag          = "--name"
-	idFlag            = "--id"
-	moduleFlag        = "--module"
+	initCommand          = "init"
+	initPreviewFailed    = "init.preview-failed"
+	initGenerationFailed = "init.generation-failed"
+	initPartial          = "init.partial"
+	profileFlag          = "--profile"
+	nameFlag             = "--name"
+	idFlag               = "--id"
+	moduleFlag           = "--module"
 )
 
 var initInfo = commandInfo{
-	Name: initCommand, Summary: "Preview a standalone Go CLI project without writing files.",
-	Usage: initCommand + " <destination> " + profileFlag + " go-cli " + nameFlag + " <name> " + idFlag + " <id> " + moduleFlag + " <path> " + dryRunFlag,
+	Name: initCommand, Summary: "Generate a standalone Go CLI project at a new path under a local parent under exclusive control (macOS ARM64 only).",
+	Usage: initCommand + " <destination> " + profileFlag + " go-cli " + nameFlag + " <name> " + idFlag + " <id> " + moduleFlag + " <path> [" + dryRunFlag + "]",
 	Options: []optionInfo{
 		{profileFlag, "Project profile; go-cli is required."},
 		{nameFlag, "Project display name; required."},
 		{idFlag, "Product ID; required."},
 		{moduleFlag, "Go module path; required."},
-		{dryRunFlag, "Preview only; required. Actual initialization is unavailable."},
+		{dryRunFlag, "Preview without writing files."},
 	},
 }
 
@@ -80,9 +82,6 @@ func (p *initOptions) missing() string {
 	if p.Destination == "" {
 		return "Specify a project destination."
 	}
-	if !p.dryRun {
-		return "Specify --dry-run. Actual initialization is unavailable."
-	}
 	for _, option := range p.values() {
 		if *option.value == "" {
 			return fmt.Sprintf("Specify %s %s.", option.flag, option.operand)
@@ -91,19 +90,48 @@ func (p *initOptions) missing() string {
 	return ""
 }
 
-func runInit(input projectinit.Input) (projectinit.Plan, *diagnostic, int) {
-	plan, err := projectinit.Preview(input)
-	if err != nil {
-		return projectinit.Plan{}, &diagnostic{initPreviewFailed, fmt.Sprintf("Project initialization preview failed: %q", err.Error())}, failureExit
-	}
-	if len(plan.Conflicts) != 0 {
-		return plan, nil, conflictExit
-	}
-	return plan, nil, 0
+type initResult struct {
+	projectinit.Plan
+	Mode   string `json:"mode,omitempty"`
+	Status string `json:"status,omitempty"`
 }
 
-func initText(plan projectinit.Plan) string {
+func runInit(options initOptions) (initResult, *diagnostic, int) {
+	var result initResult
+	var err error
+	if options.dryRun {
+		result.Plan, err = projectinit.Preview(options.Input)
+		if err != nil {
+			return result, &diagnostic{initPreviewFailed, fmt.Sprintf("Project initialization preview failed: %q", err.Error())}, failureExit
+		}
+	} else {
+		result.Mode, result.Status = "generate", "generated"
+		result.Plan, err = projectinit.Generate(options.Input)
+		if err != nil {
+			return result, initGenerationFailure(result.Plan, err), failureExit
+		}
+	}
+	if len(result.Conflicts) != 0 {
+		if !options.dryRun {
+			result.Status = "conflict"
+		}
+		return result, nil, conflictExit
+	}
+	return result, nil, 0
+}
+
+func initGenerationFailure(plan projectinit.Plan, err error) *diagnostic {
+	if len(plan.Created) == 0 {
+		return &diagnostic{initGenerationFailed, fmt.Sprintf("Project initialization failed: %q", err.Error())}
+	}
+	return &diagnostic{initPartial, fmt.Sprintf("Project initialization partially completed at %q; created %q: %q", plan.Destination, plan.Created, err.Error())}
+}
+
+func initText(plan initResult) string {
 	var out strings.Builder
+	if plan.Mode != "" {
+		fmt.Fprintf(&out, "Mode: %s\nStatus: %s\n", plan.Mode, plan.Status)
+	}
 	for _, field := range []struct{ label, value string }{
 		{"Destination", plan.Destination}, {"Profile", plan.Profile}, {"Name", plan.Name}, {"ID", plan.ID},
 		{"Module", plan.Module}, {"Executable", plan.Executable}, {"Prefix", plan.Prefix}, {"Template", plan.Template},
@@ -118,6 +146,12 @@ func initText(plan projectinit.Plan) string {
 		out.WriteString("Conflicts:\n")
 		for _, conflict := range plan.Conflicts {
 			fmt.Fprintf(&out, "  %q\n", conflict)
+		}
+	}
+	if len(plan.Created) != 0 {
+		out.WriteString("Created:\n")
+		for _, path := range plan.Created {
+			fmt.Fprintf(&out, "  %q\n", path)
 		}
 	}
 	return out.String()

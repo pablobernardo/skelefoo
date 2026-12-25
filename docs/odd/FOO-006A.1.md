@@ -1,6 +1,6 @@
 # FOO-006A.1 — Deterministic project initialization preview
 
-**Candidate.** SkeleQuill is the first planned consumer. SkeleBoard illustrates a second identity, not a second profile. Neither is required to run [the example](../../README.md#preview-a-new-go-cli).
+**Implemented (unreleased).** SkeleQuill is the first planned consumer. SkeleBoard illustrates a second identity, not a second profile. Neither is required to run [the example](../../README.md#preview-or-generate-a-new-go-cli).
 
 ## Inputs and identity
 
@@ -27,10 +27,8 @@ The built-in `skelefoo/go-cli@1` template produces an in-memory plan. Human outp
 
 A missing or empty local directory is clear (exit 0). A regular file or nonempty directory at the destination is a completed preview with conflicts (exit 2, `ok: true`), not permission to merge. Use stable local paths without links or parent traversal. Local path checks cannot detect remote mounts or prevent concurrent changes.
 
-The [v1 CLI contract](FOO-001.md) applies. Invalid project data or filesystem errors exit 1 (`init.preview-failed`). Missing arguments, including an omitted `--dry-run` on an operation, exit 3. No mode creates directories, invokes Git or runs generated code.
+The [v1 CLI contract](FOO-001.md) applies. Invalid project data or filesystem errors exit 1 (`init.preview-failed`). Missing required inputs exit 3. Preview does not create directories, invoke Git or run generated code. **Without `--dry-run`, `init` now requests [generation](FOO-006A.2.md).**
 
 ## Evidence and boundary
 
-Run `GOTOOLCHAIN=local GOPROXY=off go test ./...`. Only isolated tests materialize the plan to verify the starter. Compare repeated previews and check the filesystem before and after both successful and rejected commands.
-
-FOO-006A.2 should consume the same plan, recheck the destination and refuse to replace existing content. It must not treat a previous preview as a lock or authorization.
+Run `GOTOOLCHAIN=local GOPROXY=off go test ./...`. Use isolated tests to materialize the plan and verify the starter. Compare repeated previews and check the filesystem before and after both successful and rejected commands.
