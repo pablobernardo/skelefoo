@@ -85,6 +85,6 @@ h1 span { color: var(--acid); }
 @media (max-width: 48rem) {
   .masthead { font-size: 0.625rem; }
   .poster { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding-top: clamp(3rem, 11vw, 5rem); }
-  h1 { font-size: clamp(4.5rem, 22vw, 9.5rem); }
+  h1 { font-size: min(22vw, 9.5rem); }
   .plate { width: min(100%, 33rem); }
 }
