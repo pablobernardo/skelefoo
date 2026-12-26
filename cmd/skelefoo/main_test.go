@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -65,6 +66,46 @@ const jsonHelp = `{
     "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed","init.generation-failed","init.partial"]
   }
 }`
+
+func TestInjectedVersion(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and runs the standalone executable")
+	}
+
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "skelefoo")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
+	build := exec.Command("go", "build", "-ldflags", "-X main.version=v0.1.0", "-o", binary, ".")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("versioned build: %v\n%s", err, output)
+	}
+
+	const oldSummary = "Show the development version."
+	const newSummary = "Show the executable version."
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"help"}, strings.Replace(humanHelp, oldSummary, newSummary, 1)},
+		{[]string{"help", "--format", "json"}, strings.Replace(jsonHelp, oldSummary, newSummary, 1)},
+		{[]string{"version"}, "v0.1.0\n"},
+		{[]string{"version", "--format", "json"}, `{"api_version":"v1","command":"version","ok":true,"result":{"version":"v0.1.0"}}` + "\n"},
+	} {
+		cmd := exec.Command(binary, tc.args...)
+		cmd.Dir = dir
+		exit, stdout, stderr := invokeCLI(t, cmd, false)
+		if exit != 0 || stderr != "" {
+			t.Fatalf("%v: exit %d, stderr %q", tc.args, exit, stderr)
+		}
+		if len(tc.args) > 1 {
+			assertJSON(t, stdout, tc.want)
+		} else if stdout != tc.want {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q; want %q", tc.args, exit, stdout, stderr, tc.want)
+		}
+	}
+}
 
 func TestStandaloneCLI(t *testing.T) {
 	if testing.Short() {

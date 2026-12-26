@@ -11,9 +11,11 @@ import (
 	"github.com/pablobernardo/skelefoo/internal/skills"
 )
 
+// Release builds set this with -ldflags "-X main.version=...".
+var version = "dev"
+
 const (
 	apiVersion   = "v1"
-	version      = "dev"
 	failureExit  = 1
 	conflictExit = 2
 	usageExit    = 3
@@ -42,6 +44,13 @@ type optionInfo struct {
 	Description string `json:"description"`
 }
 
+func versionSummary() string {
+	if version == "dev" {
+		return "Show the development version."
+	}
+	return "Show the executable version."
+}
+
 var discovery = struct {
 	Commands    []commandInfo  `json:"commands"`
 	Options     []optionInfo   `json:"options"`
@@ -52,7 +61,7 @@ var discovery = struct {
 }{
 	Commands: []commandInfo{
 		{Name: helpCommand, Summary: "Show available commands and usage."},
-		{Name: versionCommand, Summary: "Show the development version."},
+		{Name: versionCommand, Summary: versionSummary()},
 		{Name: inspectName, Summary: "Inspect a local skill structurally.", Usage: inspectName + " <source>"},
 		{
 			Name: installName, Summary: "Preview installation of a local skill without writing files.",
