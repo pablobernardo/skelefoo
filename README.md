@@ -56,6 +56,22 @@ Writing skills and validating standards are future work. Any future network oper
 
 See the [task index](docs/odd/README.md) for status. Agent instructions live in [AGENTS.md](AGENTS.md).
 
+## Licensing
+
+The original SkeleFoo engine, CLI, implementation, validators and engineering
+documentation are covered by the [MIT License](LICENSE). The original built-in
+[starter templates](internal/projectinit/starter/) are instead covered by
+[0BSD](LICENSE-TEMPLATES), including their text and code in generated files.
+You can use them in private, proprietary, commercial or open source projects
+without attribution for those templates. SkeleFoo does not choose a license
+for your project.
+
+[Third-party materials](THIRD_PARTY_NOTICES) and external templates retain
+their own terms. User content remains subject to its owners' rights. Neither
+license grants rights to brand assets or trademarks.
+
+See the [draft release notes](docs/odd/FOO-REL-001.md#draft-release-notes--skelefoo-v010) for archive verification and local installation.
+
 ## Built with Gentle AI
 
 SkeleFoo is being built with [Gentle AI](https://github.com/Gentleman-Programming/gentle-ai#built-with-gentle-ai).
