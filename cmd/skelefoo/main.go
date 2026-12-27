@@ -24,6 +24,7 @@ const (
 	versionCommand = "version"
 	helpFlag       = "--help"
 	formatFlag     = "--format"
+	verboseFlag    = "--verbose"
 	humanFormat    = "human"
 	jsonFormat     = "json"
 
@@ -99,9 +100,9 @@ type envelope struct {
 	Error      *diagnostic `json:"error,omitempty"`
 }
 
-func parse(args []string) (command, topic, source, target string, project initOptions, jsonMode bool, problem *diagnostic) {
+func parse(args []string) (command, topic, source, target string, project initOptions, jsonMode, verbose bool, problem *diagnostic) {
 	var helpCount int
-	var jsonTopicError *diagnostic
+	var jsonArgumentError *diagnostic
 	var seenFormat, seenSkillVerb, seenTarget, dryRun bool
 	fail := func(id, format string, values ...any) {
 		if problem == nil {
@@ -134,6 +135,13 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			default:
 				fail(invalidFormat, "Invalid format: %q. Expected human or json.", args[i])
 			}
+		case arg == verboseFlag && isOperation(command):
+			if verbose {
+				fail(invalidArgument, "Specify --verbose only once.")
+			} else if problem == nil {
+				jsonArgumentError = &diagnostic{invalidArgument, fmt.Sprintf("Invalid argument: %q.", arg)}
+			}
+			verbose = true
 		case command == initCommand:
 			consumed, message := project.consume(args[i:])
 			i += consumed - 1
@@ -174,7 +182,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			switch {
 			case topic == "" && (arg == initCommand || arg == skillsGroup):
 				if problem == nil {
-					jsonTopicError = &diagnostic{invalidArgument, fmt.Sprintf("Invalid argument: %q.", arg)}
+					jsonArgumentError = &diagnostic{invalidArgument, fmt.Sprintf("Invalid argument: %q.", arg)}
 				}
 				topic = arg
 			case topic == skillsGroup && (arg == inspectVerb || arg == installVerb):
@@ -203,10 +211,13 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			}
 		}
 	}
-	// Explicit topics are human-only. Preserve the first v1 diagnostic
-	// even when --format json follows the topic and other invalid arguments.
-	if jsonMode && jsonTopicError != nil {
-		problem = jsonTopicError
+	// Explicit topics and --verbose are human-only. Preserve the first v1 diagnostic
+	// even when --format json follows other invalid arguments.
+	if jsonMode && jsonArgumentError != nil {
+		problem = jsonArgumentError
+	}
+	if verbose && helpCount > 0 {
+		fail(invalidArgument, "Cannot combine --verbose with --help.")
 	}
 	if command == initCommand {
 		if helpCount == 0 || project != (initOptions{}) {
@@ -342,6 +353,7 @@ Target is the installation root. No files written.
 	out.WriteString("\nOptions\n")
 	row(helpFlag, "Show help without writing.")
 	row(formatFlag, "human (default) or json. Specify once.")
+	row(verboseFlag, "Human operations only; not with --help.")
 	if topic == "" {
 		out.WriteString("Exit: 0 success  1 failure  2 conflict  3 usage error\n")
 	}
@@ -355,8 +367,32 @@ func writeUsage(out *strings.Builder, usage, breakBefore string) {
 	fmt.Fprintf(out, "  skelefoo %s\n", strings.Replace(usage, " "+breakBefore, " \\\n    "+breakBefore, 1))
 }
 
+func isOperation(command string) bool {
+	return command == initCommand || command == inspectCommand || command == installCommand
+}
+
+func humanDiagnostic(command string, problem *diagnostic) string {
+	if problem.ID == initPartial {
+		return "Partial: " + problem.Message + "\nWarning: Retained entries may be incomplete.\nNext: Inspect the reported path before retrying."
+	}
+	topic := skillTopic(command)
+	if command == initCommand {
+		topic = initCommand
+	}
+	if topic == "" {
+		return problem.Message
+	}
+	help := "skelefoo help " + topic
+	next := help
+	switch problem.ID {
+	case inspectFailed, previewFailed, initPreviewFailed, initGenerationFailed:
+		next = "Check the path and permissions. See " + help + "."
+	}
+	return "Error: " + problem.Message + "\nNext: " + next
+}
+
 func run(args []string) int {
-	command, topic, source, target, project, jsonMode, problem := parse(args)
+	command, topic, source, target, project, jsonMode, verbose, problem := parse(args)
 	var report skills.Report
 	var plan initResult
 	exit := 0
@@ -391,15 +427,15 @@ func run(args []string) int {
 	} else {
 		switch {
 		case problem != nil:
-			_, err = fmt.Fprintln(os.Stderr, problem.Message)
+			_, err = fmt.Fprintln(os.Stderr, humanDiagnostic(command, problem))
 		case command == versionCommand:
 			_, err = fmt.Println(version)
 		case command == helpCommand:
 			_, err = fmt.Print(helpText(topic))
 		case command == initCommand:
-			_, err = fmt.Print(initText(plan))
+			_, err = fmt.Print(initText(plan, verbose))
 		default:
-			_, err = fmt.Print(skillText(report))
+			_, err = fmt.Print(skillText(report, verbose))
 		}
 	}
 	if err != nil {
@@ -409,6 +445,8 @@ func run(args []string) int {
 			}
 			fmt.Fprintf(os.Stderr, "Project initialization wrote entries at %q: %q. Could not report the result: %q. Inspect the destination before continuing.\n",
 				plan.Destination, plan.Created, err.Error())
+		} else if !jsonMode && problem == nil && isOperation(command) {
+			fmt.Fprintln(os.Stderr, "Error: Could not write output.\nNext: Check the output destination.")
 		}
 		return failureExit
 	}

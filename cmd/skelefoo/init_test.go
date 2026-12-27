@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,8 +44,41 @@ func testInitCLI(t *testing.T, binary string) {
 		}
 		return stdout
 	}
-	jsonArgs := func(args []string) []string { return append(append([]string{}, args...), "--format", "json") }
-	args := []string{"init", "./demo", "--profile", "go-cli", "--name", "ExampleTool", "--id", "sample", "--module", "example.com/fixture", "--dry-run"}
+	jsonArgs := func(args []string) []string { return slices.Concat(args, []string{"--format", "json"}) }
+	const operationalNext = "\nNext: Check the path and permissions. See skelefoo help init.\n"
+	const demo = "demo\u0085project" // A control character must not appear literally in human output.
+	destination := filepath.Join(root, demo)
+	args := []string{"init", "./" + demo, "--profile", "go-cli", "--name", "ExampleTool", "--id", "sample", "--module", "example.com/fixture", "--dry-run"}
+	assertHuman := func(t *testing.T, got, dest, headline, entries, next string, files []map[string]string, verbose bool) {
+		t.Helper()
+		var want strings.Builder
+		fmt.Fprintf(&want, "%s\nDestination: %q\n%s", headline, dest, entries)
+		if verbose {
+			want.WriteString("Profile: \"go-cli\"\nName: \"ExampleTool\"\nID: \"sample\"\nModule: \"example.com/fixture\"\nExecutable: \"exampletool\"\nPrefix: \"SAMPLE\"\n")
+		}
+		want.WriteString("Template: \"skelefoo/go-cli@1\"\n")
+		if verbose {
+			want.WriteString("Files (SHA-256 of planned bytes):\n")
+		} else if files != nil {
+			want.WriteString("Files:\n")
+		}
+		for _, file := range files {
+			fmt.Fprintf(&want, "  %q", file["path"])
+			if verbose {
+				fmt.Fprintf(&want, "  %s", file["sha256"])
+			}
+			want.WriteByte('\n')
+		}
+		if verbose {
+			want.WriteString("Note: These digests are not a post-write verification.\n")
+		} else {
+			want.WriteString("Note: Add --verbose for metadata and planned SHA-256 digests.\n")
+		}
+		fmt.Fprintf(&want, "Next: %s\n", next)
+		if got != want.String() {
+			t.Errorf("human init result = %q; want %q", got, want.String())
+		}
+	}
 	generate := append([]string{}, args[:len(args)-1]...)
 	generate[1] = filepath.Join(root, "generated")
 	for _, tt := range []struct {
@@ -54,6 +88,7 @@ func testInitCLI(t *testing.T, binary string) {
 		{"missing destination", "usage.invalid-argument", "Specify a project destination.", []string{"init"}},
 		{"invalid generation flag despite help", "usage.invalid-argument", `Invalid argument: "--force".`, append(append([]string{}, generate...), "--force", "--help")},
 		{"missing identity despite help", "usage.invalid-argument", "Specify --name <name>.", []string{"init", "./demo", "--dry-run", "--profile", "go-cli", "--help"}},
+		{"verbose before init", "usage.invalid-argument", `Invalid argument: "--verbose".`, slices.Concat([]string{"--verbose"}, generate)},
 		{"missing value", "usage.invalid-argument", "Missing value for --module.", []string{"init", "--module"}},
 		{"duplicate value option", "usage.invalid-argument", "Specify --name only once.", append(args, "--name", "Other")},
 		{"duplicate dry run", "usage.invalid-argument", "Specify --dry-run only once.", append(args, "--dry-run")},
@@ -63,7 +98,7 @@ func testInitCLI(t *testing.T, binary string) {
 		{"format error first", "usage.invalid-format", `Invalid format: "xml". Expected human or json.`, []string{"--format", "xml", "init", "--force"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.id != "usage.invalid-format" && run(t, tt.args, 3, tt.message+"\n") != "" {
+			if run(t, tt.args, 3, "Error: "+tt.message+"\nNext: skelefoo help init\n") != "" {
 				t.Error("human usage failure wrote to stdout")
 			}
 			assertJSON(t, run(t, jsonArgs(tt.args), 3, ""), fmt.Sprintf(`{"api_version":"v1","command":"init","ok":false,"error":{"id":%q,"message":%q}}`, tt.id, tt.message))
@@ -79,7 +114,7 @@ func testInitCLI(t *testing.T, binary string) {
 				t.Fatalf("expected a quoted preview error: %v, %s", err, out)
 			}
 			assertJSON(t, out, fmt.Sprintf(`{"api_version":"v1","command":"init","ok":false,"error":{"id":"init.preview-failed","message":%q}}`, failure.Error.Message))
-			if run(t, bad, 1, failure.Error.Message+"\n") != "" {
+			if run(t, bad, 1, "Error: "+failure.Error.Message+operationalNext) != "" {
 				t.Error("human preview failure wrote to stdout")
 			}
 		})
@@ -100,8 +135,11 @@ func testInitCLI(t *testing.T, binary string) {
 	})
 	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
 		// Isolate process-wide limits and umask from the test runner.
-		child := func(dir, script string) *exec.Cmd {
-			args := jsonArgs(generate)
+		child := func(dir, script string, jsonMode bool) *exec.Cmd {
+			args := slices.Clone(generate)
+			if jsonMode {
+				args = jsonArgs(args)
+			}
 			args[1] = "project"
 			cmd := command(args)
 			cmd.Dir = dir
@@ -114,7 +152,7 @@ func testInitCLI(t *testing.T, binary string) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			exit, stdout, stderr := invokeCLI(t, child(dir, "umask 077"), false)
+			exit, stdout, stderr := invokeCLI(t, child(dir, "umask 077", true), false)
 			if exit != 0 || stderr != "" {
 				t.Fatalf("exit %d: %s %s", exit, stdout, stderr)
 			}
@@ -123,75 +161,99 @@ func testInitCLI(t *testing.T, binary string) {
 				t.Fatalf("umask not preserved: %v %v", info, err)
 			}
 		})
-		t.Run("private staging on write failure", func(t *testing.T) {
-			dir, err := filepath.EvalSymlinks(t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
-			keep := filepath.Join(dir, "keep")
-			if err := os.WriteFile(keep, []byte("original"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			// Limit only the child. Even the first nonempty write must fail.
-			cmd := child(dir, "ulimit -f 0")
-			exit, stdout, stderr := invokeCLI(t, cmd, false)
-			if exit != 1 || stderr != "" {
-				t.Fatalf("exit %d: %s %s", exit, stdout, stderr)
-			}
-			stages, err := filepath.Glob(filepath.Join(dir, ".skelefoo-*"))
-			if err != nil || len(stages) != 1 {
-				t.Fatalf("expected one staging directory: %v %v", stages, err)
-			}
-			stage := stages[0]
-			info, err := os.Lstat(stage)
-			if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
-				t.Fatalf("expected private staging: %v %v", info, err)
-			}
-			message := fmt.Sprintf(`Project initialization partially completed at %q; created ["." ".gitignore"]: %q`, stage, `write file ".gitignore": write .gitignore: file too large`)
-			assertJSON(t, stdout, fmt.Sprintf(`{"api_version":"v1","command":"init","ok":false,"error":{"id":"init.partial","message":%q}}`, message))
-			if _, err := os.Lstat(filepath.Join(dir, "project")); !os.IsNotExist(err) {
-				t.Fatalf("unexpected publication: %v", err)
-			}
-			if data, err := os.ReadFile(keep); err != nil || string(data) != "original" {
-				t.Fatalf("unrelated file changed: %q %v", data, err)
-			}
-			if data, err := os.ReadFile(filepath.Join(stage, ".gitignore")); err != nil || len(data) != 0 {
-				t.Fatalf("expected retained empty file: %q %v", data, err)
-			}
-		})
+		for _, mode := range []string{"json", "human"} {
+			t.Run("private staging on write failure/"+mode, func(t *testing.T) {
+				dir, err := filepath.EvalSymlinks(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				keep := filepath.Join(dir, "keep")
+				if err := os.WriteFile(keep, []byte("original"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				before := snapshotSkillFixture(t, dir)
+				// Limit only the child. Even the first nonempty write must fail.
+				exit, stdout, stderr := invokeCLI(t, child(dir, "ulimit -f 0", mode == "json"), false)
+				stages, err := filepath.Glob(filepath.Join(dir, ".skelefoo-*"))
+				if err != nil || len(stages) != 1 {
+					t.Fatalf("expected one staging directory: %v %v; exit=%d, stdout=%q, stderr=%q", stages, err, exit, stdout, stderr)
+				}
+				stage := stages[0]
+				message := fmt.Sprintf(`Project initialization partially completed at %q; created ["." ".gitignore"]: %q`, stage, `write file ".gitignore": write .gitignore: file too large`)
+				if mode == "json" {
+					if exit != 1 || stderr != "" {
+						t.Errorf("exit=%d, stderr=%q; want exit=1 and empty stderr", exit, stderr)
+					}
+					assertJSON(t, stdout, fmt.Sprintf(`{"api_version":"v1","command":"init","ok":false,"error":{"id":"init.partial","message":%q}}`, message))
+				} else {
+					want := "Partial: " + message + "\nWarning: Retained entries may be incomplete.\nNext: Inspect the reported path before retrying.\n"
+					if exit != 1 || stdout != "" || stderr != want {
+						t.Errorf("exit=%d, stdout=%q, stderr=%q; want exit=1, empty stdout, stderr=%q", exit, stdout, stderr, want)
+					}
+				}
+				after := snapshotSkillFixture(t, dir)
+				if entry := after[stage]; !entry.mode.IsDir() || entry.mode.Perm() != 0o700 {
+					t.Errorf("expected private staging directory: %+v", entry)
+				}
+				file := filepath.Join(stage, ".gitignore")
+				if entry := after[file]; !entry.mode.IsRegular() || entry.content != "" {
+					t.Errorf("expected retained empty file: %+v", entry)
+				}
+				delete(after, stage)
+				delete(after, file)
+				oldRoot := before[dir]
+				oldRoot.modified = after[dir].modified // Adding the staging directory changes the parent mtime.
+				before[dir] = oldRoot
+				if !maps.Equal(before, after) {
+					t.Errorf("partial operation changed other entries: before=%v after=%v", before, after)
+				}
+			})
+		}
 		t.Run("generation failure", func(t *testing.T) {
 			bad := append([]string{}, generate...)
 			bad[1] = filepath.Join(root, "unused") + "/../invalid"
 			const message = `Project initialization failed: "destination: parent traversal is not supported"`
 			assertJSON(t, run(t, jsonArgs(bad), 1, ""), fmt.Sprintf(`{"api_version":"v1","command":"init","ok":false,"error":{"id":"init.generation-failed","message":%q}}`, message))
-			if run(t, bad, 1, message+"\n") != "" {
+			if run(t, bad, 1, "Error: "+message+operationalNext) != "" {
 				t.Error("human generation failure wrote to stdout")
 			}
 		})
 		t.Run("generate projects", func(t *testing.T) {
-			for _, name := range []string{"absent", "human", "stdout failure"} {
-				t.Run(name, func(t *testing.T) {
-					gen := append([]string{}, generate...)
-					gen[1] = filepath.Join(root, name)
+			created := strings.Fields(`. .gitignore AGENTS.md GOVERNANCE.md README.md
+				cmd cmd/exampletool cmd/exampletool/main.go cmd/exampletool/main_test.go
+				docs docs/design.md docs/odd docs/odd/README.md docs/odd/SAMPLE-000.md go.mod`)
+			for _, tt := range []struct {
+				name                  string
+				json, verbose, broken bool
+			}{
+				{name: "json", json: true},
+				{name: "human"},
+				{name: "verbose", verbose: true},
+				{name: "json stdout failure", json: true, broken: true},
+				{name: "human stdout failure", broken: true},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					gen := slices.Clone(generate)
+					gen[1] = filepath.Join(root, tt.name)
 					preview := append(append([]string{}, gen...), "--dry-run")
 					var response struct{ Result map[string]json.RawMessage }
 					if err := json.Unmarshal([]byte(run(t, jsonArgs(preview), 0, "")), &response); err != nil {
 						t.Fatal(err)
 					}
 					jsonPreview := response.Result
-					var files []struct{ Path, SHA256 string }
+					var files []map[string]string
 					if err := json.Unmarshal(jsonPreview["files"], &files); err != nil {
 						t.Fatal(err)
 					}
 					before := snapshotSkillFixture(t, root)
-					broken := name == "stdout failure"
-					humanPreview := run(t, preview, 0, "")
 					invocation := gen
-					if name == "absent" || broken {
+					if tt.json {
 						invocation = jsonArgs(gen)
+					} else if tt.verbose {
+						invocation = append(gen, "--verbose")
 					}
 					cmd := command(invocation)
-					if broken {
+					if tt.broken {
 						reader, writer, err := os.Pipe()
 						if err != nil {
 							t.Fatal(err)
@@ -208,12 +270,13 @@ func testInitCLI(t *testing.T, binary string) {
 					wantCreated := map[string]bool{}
 					wantCreated["."] = true
 					for _, file := range files {
-						entry := after[filepath.Join(gen[1], filepath.FromSlash(file.Path))]
-						if !entry.mode.IsRegular() || fmt.Sprintf("%x", sha256.Sum256([]byte(entry.content))) != file.SHA256 {
-							t.Errorf("generated %q does not match preview", file.Path)
+						path := file["path"]
+						entry := after[filepath.Join(gen[1], filepath.FromSlash(path))]
+						if !entry.mode.IsRegular() || fmt.Sprintf("%x", sha256.Sum256([]byte(entry.content))) != file["sha256"] {
+							t.Errorf("generated %q does not match preview", path)
 						}
-						wantCreated[file.Path] = true
-						for dir := filepath.Dir(file.Path); dir != "."; dir = filepath.Dir(dir) {
+						wantCreated[path] = true
+						for dir := filepath.Dir(path); dir != "."; dir = filepath.Dir(dir) {
 							wantCreated[filepath.ToSlash(dir)] = true
 							if !after[filepath.Join(gen[1], dir)].mode.IsDir() {
 								t.Errorf("expected directory %q", dir)
@@ -236,23 +299,25 @@ func testInitCLI(t *testing.T, binary string) {
 						t.Errorf("generation changed entries beyond the plan: before=%v after=%v", before, after)
 					}
 					switch {
-					case broken:
-						if exit != 1 || out != "" || !strings.HasPrefix(stderr, fmt.Sprintf("Project initialization wrote entries at %q: [\".\" ", gen[1])) || !strings.HasSuffix(stderr, ". Inspect the destination before continuing.\n") {
-							t.Errorf("output failure after generation: exit=%d, stdout=%q, stderr=%q", exit, out, stderr)
+					case tt.broken:
+						want := fmt.Sprintf("Project initialization wrote entries at %q: %q. Could not report the result: %q. Inspect the destination before continuing.\n", gen[1], created, "write /dev/stdout: broken pipe")
+						if exit != 1 || out != "" || stderr != want {
+							t.Errorf("output failure after generation: exit=%d, stdout=%q, stderr=%q; want exit=1, empty stdout, stderr=%q", exit, out, stderr, want)
 						}
 					case exit != 0 || stderr != "":
 						t.Errorf("generation: exit=%d, stdout=%q, stderr=%q", exit, out, stderr)
-					case name == "human":
-						body, block, ok := strings.Cut(out, "Created:\n")
-						wantBody := "Mode: generate\nStatus: generated\n" + humanPreview
-						if !ok || body != wantBody || strings.Count(block, "\n") != len(wantCreated) {
-							t.Errorf("unexpected human generation result: %q", out)
+					case !tt.json:
+						var entries strings.Builder
+						entries.WriteString("Created:\n")
+						for _, path := range created {
+							fmt.Fprintf(&entries, "  %q\n", path)
 						}
-						for path := range wantCreated {
-							if !strings.Contains("\n"+block, fmt.Sprintf("\n  %q\n", path)) {
-								t.Errorf("created path %q not reported", path)
-							}
+						var shownFiles []map[string]string
+						if tt.verbose {
+							entries.WriteString("Mode: generate\nStatus: generated\n")
+							shownFiles = files
 						}
+						assertHuman(t, out, gen[1], "Generated: Project created.", entries.String(), "See README.md in the destination for build and test commands.", shownFiles, tt.verbose)
 					default:
 						response.Result = nil
 						if err := json.Unmarshal([]byte(out), &response); err != nil {
@@ -289,61 +354,56 @@ func testInitCLI(t *testing.T, binary string) {
 			t.Fatalf("expected a plan: %s", out)
 		}
 		assertJSON(t, out, fmt.Sprintf(`{"api_version":"v1","command":"init","ok":true,"result":%s}`, response.Result))
-		var human strings.Builder
-		for _, field := range []struct{ key, label, value string }{
-			{"destination", "Destination", filepath.Join(root, "demo")}, {"profile", "Profile", "go-cli"},
-			{"name", "Name", "ExampleTool"}, {"id", "ID", "sample"}, {"module", "Module", "example.com/fixture"},
-			{"executable", "Executable", "exampletool"}, {"prefix", "Prefix", "SAMPLE"}, {"template", "Template", "skelefoo/go-cli@1"},
+		for key, value := range map[string]string{
+			"destination": destination, "profile": "go-cli", "name": "ExampleTool", "id": "sample",
+			"module": "example.com/fixture", "executable": "exampletool", "prefix": "SAMPLE", "template": "skelefoo/go-cli@1",
 		} {
-			value, _ := json.Marshal(field.value)
-			assertJSON(t, string(result[field.key]), string(value))
-			fmt.Fprintf(&human, "%s: %q\n", field.label, field.value)
+			encoded, _ := json.Marshal(value)
+			assertJSON(t, string(result[key]), string(encoded))
 		}
 		var files []map[string]string
 		if err := json.Unmarshal(result["files"], &files); err != nil || len(files) == 0 {
 			t.Fatalf("expected planned files: %v, %s", err, out)
 		}
-		human.WriteString("Files:\n")
 		for i, file := range files {
 			path, hash := file["path"], file["sha256"]
 			digest, err := hex.DecodeString(hash)
 			if len(file) != 2 || !filepath.IsLocal(path) || strings.Contains(path, `\`) || (i > 0 && files[i-1]["path"] >= path) || err != nil || len(digest) != 32 || hash != strings.ToLower(hash) {
 				t.Errorf("invalid planned file: %v", file)
 			}
-			fmt.Fprintf(&human, "  %q  %s\n", path, hash)
 		}
+		headline, entries, next := "Preview: No files written.", "", "Review the planned files before running init without --dry-run."
 		if exit == 2 {
-			var conflicts []string
-			if err := json.Unmarshal(result["conflicts"], &conflicts); err != nil || len(conflicts) == 0 || len(result) != 10 {
-				t.Fatalf("expected conflicts: %v, %s", err, out)
+			conflict := "Destination already exists: " + destination
+			encoded, _ := json.Marshal([]string{conflict})
+			assertJSON(t, string(result["conflicts"]), string(encoded))
+			if len(result) != 10 {
+				t.Errorf("unexpected plan fields: %s", out)
 			}
 			assertJSON(t, string(result["files"]), string(plannedFiles))
-			human.WriteString("Conflicts:\n")
-			for _, conflict := range conflicts {
-				fmt.Fprintf(&human, "  %q\n", conflict)
-			}
+			headline, entries, next = "Conflict: Preview only; no files written.", fmt.Sprintf("Conflicts:\n  %q\n", conflict), "Choose a different destination, then preview again. See skelefoo help init."
 		} else if len(result) != 9 || run(t, jsonArgs(args), exit, "") != out {
 			t.Errorf("unexpected plan fields or nondeterministic preview: %s", out)
 		}
-		if got := run(t, args, exit, ""); got != human.String() {
-			t.Errorf("human preview = %q; want %q", got, human.String())
-		}
+		assertHuman(t, run(t, args, exit, ""), destination, headline, entries, next, files, false)
+		verbose := slices.Concat(args, []string{"--verbose", "--format", "human"})
+		assertHuman(t, run(t, verbose, exit, ""), destination, headline, entries, next, files, true)
 		if exit == 2 && (runtime.GOOS == "darwin" && runtime.GOARCH == "arm64") {
 			occupied := append([]string{}, generate...)
-			occupied[1] = filepath.Join(root, "demo")
+			occupied[1] = destination
 			result["mode"], result["status"] = json.RawMessage(`"generate"`), json.RawMessage(`"conflict"`)
 			want, err := json.Marshal(result)
 			if err != nil {
 				t.Fatal(err)
 			}
 			assertJSON(t, run(t, jsonArgs(occupied), 2, ""), fmt.Sprintf(`{"api_version":"v1","command":"init","ok":true,"result":%s}`, want))
-			if got := run(t, occupied, 2, ""); got != "Mode: generate\nStatus: conflict\n"+human.String() {
-				t.Errorf("unexpected human conflict result: %q", got)
-			}
+			const blocked = "Conflict: Generation blocked; no files written."
+			assertHuman(t, run(t, occupied, 2, ""), destination, blocked, entries, next, files, false)
+			assertHuman(t, run(t, append(occupied, "--verbose"), 2, ""), destination, blocked, entries+"Mode: generate\nStatus: conflict\n", next, files, true)
 		}
 		if exit == 0 {
 			plannedFiles = result["files"]
-			if err := os.WriteFile(filepath.Join(root, "demo"), []byte("sentinel"), 0600); err != nil {
+			if err := os.WriteFile(destination, []byte("sentinel"), 0600); err != nil {
 				t.Fatal(err)
 			}
 		}

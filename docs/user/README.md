@@ -116,4 +116,27 @@ In human mode these topics now exit 0 instead of 3 after `help`. Invalid argumen
 JSON v1 still rejects explicit topics (`help init --format json`, exit 3). `init --help --format json` returns the global catalog.
 For automation, `./skelefoo help --format json` returns the full v1 catalog, not a filtered view.
 
+### Operational output (development builds only)
+
+Human reports have changed since v0.1.0. Default shows the outcome, affected paths, conflicts and next steps.
+Use `--verbose` once after `init`, `skills inspect` or `skills install` for technical details:
+
+```sh
+./skelefoo init ./example --profile go-cli --name Example \
+  --id example --module example.com/example --dry-run --verbose
+./skelefoo skills inspect ./example-skill --verbose
+./skelefoo skills install ./example-skill --target ./my-skills --dry-run --verbose
+```
+
+Project digests describe **planned bytes**, not a read-back verification of written files.
+Verbose adds detail, not a safety check or a dry run. Choose it before generation; do not repeat a write to recover a missing report.
+Skill reports keep files and conflicts visible by default; verbose includes technical metadata.
+
+Human labels, field order and diagnostics are not compatible with scripts parsing the previous text.
+Use `--format json` **without** `--verbose` for automation. JSON v1 still treats the flag as an invalid argument (exit 3).
+Do not combine `--verbose` with `--help`: this is a usage error (exit 3), not an operation.
+Human `init` and `skills` usage errors go to stderr with a help command. Conflicts are reports on stdout (exit 2).
+After a partial operation or a failed output write, inspect any reported paths before retrying.
+A retained entry may be incomplete, and a failed report does not mean generation failed.
+
 [Documentation index](../README.md)

@@ -45,41 +45,60 @@ func runSkill(command, source, target string) (skills.Report, *diagnostic, int) 
 	return report, nil, exit
 }
 
-func skillText(result skills.Report) string {
+func skillText(result skills.Report, verbose bool) string {
 	var out strings.Builder
-	for _, field := range []struct{ label, value string }{
-		{"Name", result.Name}, {"Description", result.Description}, {"Source", result.Source},
-		{"License", result.License}, {"Declared compatibility", result.Compatibility},
-		{"Declared allowed tools", result.AllowedTools}, {"Destination", result.Destination},
-	} {
-		if field.value != "" {
-			fmt.Fprintf(&out, "%s: %q\n", field.label, field.value)
+	status, next := "Inspected:", "Review the listed files before use."
+	switch {
+	case len(result.Conflicts) != 0:
+		status, next = "Conflict: installation preview for", "Choose a different --target and preview again."
+	case result.Destination != "":
+		status, next = "Preview: install", "Review the planned operations. Actual installation is unavailable."
+	}
+	fmt.Fprintf(&out, "%s %q\n", status, result.Name)
+	out.WriteString("Effects: No files written.\n")
+	field := func(label, value string) {
+		if value != "" {
+			fmt.Fprintf(&out, "%s: %q\n", label, value)
 		}
 	}
-	if len(result.Metadata) != 0 {
-		keys := make([]string, 0, len(result.Metadata))
-		for key := range result.Metadata {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		out.WriteString("Metadata:\n")
-		for _, key := range keys {
-			fmt.Fprintf(&out, "  %q: %q\n", key, result.Metadata[key])
-		}
-	}
-	for _, list := range []struct {
-		label  string
-		values []string
-	}{
-		{"Files", result.Files}, {"Scripts", result.Scripts}, {"Resources", result.Resources},
-		{"Warnings", result.Warnings}, {"Conflicts", result.Conflicts}, {"Planned operations", result.Operations},
-	} {
-		if len(list.values) != 0 {
-			fmt.Fprintln(&out, list.label+":")
-			for _, value := range list.values {
+	list := func(label string, values []string) {
+		if len(values) != 0 {
+			fmt.Fprintf(&out, "%s:\n", label)
+			for _, value := range values {
 				fmt.Fprintf(&out, "  %q\n", value)
 			}
 		}
 	}
+	field("Source", result.Source)
+	field("Destination", result.Destination)
+	field("Description", result.Description)
+	list("Files", result.Files)
+	list("Conflicts", result.Conflicts)
+	list("Planned operations", result.Operations)
+	if verbose {
+		field("License", result.License)
+		field("Declared compatibility", result.Compatibility)
+		field("Declared allowed tools", result.AllowedTools)
+		if len(result.Metadata) != 0 {
+			keys := make([]string, 0, len(result.Metadata))
+			for key := range result.Metadata {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			out.WriteString("Metadata:\n")
+			for _, key := range keys {
+				fmt.Fprintf(&out, "  %q: %q\n", key, result.Metadata[key])
+			}
+		}
+		list("Scripts", result.Scripts)
+		list("Resources", result.Resources)
+	} else {
+		next += " Add --verbose for technical details."
+	}
+	// The engine supplies the structural inspection limitation in warnings.
+	for _, note := range result.Warnings {
+		fmt.Fprintf(&out, "Note: %s\n", note)
+	}
+	fmt.Fprintf(&out, "Next: %s\n", next)
 	return out.String()
 }
