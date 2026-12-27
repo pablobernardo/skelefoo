@@ -3,7 +3,7 @@
 **FOO-REL-000 · Proposed convention.** Products adopt the parts they need under
 [governance](../../GOVERNANCE.md). Existing installations keep their contracts.
 This document creates no channels, branches, installers, storage or migration
-requirements. SkeleFoo currently reports `dev` and has no updater.
+requirements. Local SkeleFoo development builds report `dev`; release builds report their version. SkeleFoo has no updater.
 
 ## What is being versioned?
 
@@ -56,7 +56,8 @@ an explicit tag, a direct download and an automatic selection:
    `~/.local/bin/`, use `skelefoo`, `skelefoo-dev`, `skelefoo-preview` or
    `skelefoo-next`. Check PATH, ownership, links and existing managers before
    installing. A new filename alone does not isolate state.
-4. Follow [Skele Filesystem Layout v1](filesystem-layout.md). Keep a stable
+4. Consider [Skele Filesystem Layout v1](filesystem-layout.md) if it fits
+   your product. Keep a stable
    product ID. Isolate incompatible configuration, caches and persistent
    state within product-owned storage. Never silently migrate shared data or
    user documents. Require an explicit migration decision and recovery plan

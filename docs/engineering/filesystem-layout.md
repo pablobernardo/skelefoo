@@ -90,6 +90,6 @@ Keep existing locations and overrides working. A migration requires an explicit 
 
 For an adopting local tool, `help`, `version`, `inspect`, `dry-run` and path resolution must not create or modify files, including configuration, caches, logs, inventory and temporary files. Inspection and preview must not run hooks. A missing directory is not permission to initialize it.
 
-[FOO-001 tests](../../cmd/skelefoo/main_test.go) exercise help, version and diagnostics in empty working directories and check that those directories remain empty. This does not prove the absence of writes everywhere or detect every transient write. Inspection, dry runs and home resolution are future guarantees, not tested features of FOO-001.
+[FOO-001 tests](../../cmd/skelefoo/main_test.go) exercise help, version and diagnostics in empty working directories and check that those directories remain empty. This does not prove the absence of writes everywhere or detect every transient write. This evidence covers FOO-001 only, not inspection, dry runs or home resolution.
 
 For future adopters, check absent, populated and inaccessible locations. Compare sources, destinations and alternate roots before and after each operation, including failures. Observe write attempts separately when claiming that no transient writes occur.

@@ -112,7 +112,8 @@ skelefoo guides list --format json
 skelefoo guides show cli-experience --format json
 ```
 
-Choose an exact ID from the list: `cli-experience`, `development-workflow` or `documentation`.
+Choose an exact ID from the list: `cli-experience`, `development-workflow`, `documentation`,
+`filesystem-layout`, `intelligent-tooling` or `release-channels`.
 The list shows editorial status and a summary in ID order. `proposed` means guidance, not a requirement;
 `proposed-pilot` marks an experiment. Reading a guide does not adopt it or change your project.
 No checkout, network, configuration or AI provider is required. Relative links are optional references
