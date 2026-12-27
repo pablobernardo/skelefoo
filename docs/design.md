@@ -48,3 +48,22 @@ These priorities guide exploration, not detailed implementation commitments. Def
 - FOO-004 — Standards and project adoption.
 - FOO-005 — Validation and [review budgets](../GOVERNANCE.md).
 - FOO-006 — Remaining initialization work and AI context. Only the offline Go CLI starter moves forward; standards adoption and skill management stay separate.
+
+#### Selective access to engineering guides (future exploration)
+
+Examples of proposed guidance: [documentation](engineering/documentation.md) and [CLI experience](engineering/cli-experience.md).
+
+Explore read-only lookup for people and agents in any project. Keep versioned Markdown authoritative.
+List short summaries, optionally filtered by profile, then retrieve only the relevant guide or section.
+Possible CLI examples, not available in v0.1.0: `skelefoo guides list`, `skelefoo guides list --profile go-cli`,
+`skelefoo guides show <guide>` and `skelefoo guides show <guide> --format json`.
+
+Where useful, explain purpose, applicability, recommendations, rationale, examples, exceptions, verification
+and related guides. Evaluate shipping a versioned offline snapshot with the CLI. JSON, optional skills and MCP
+could expose selected content and its source version without maintaining separate copies. Prefer references
+over copying guides into agent instructions or consumer repositories. Keep consumers independent of SkeleFoo.
+
+For FOO-006, `init` could suggest guides without adopting them. For FOO-004, `adopt` could record an explicit
+selection and pinned baseline. For FOO-005, `audit` could check adopted requirements without applying fixes.
+Transformations need separate authorization. Updating the CLI or guides must not change a project's baseline
+or override local decisions. See [adoption without forced migration](../GOVERNANCE.md#adoption-without-forced-migration).
