@@ -13,32 +13,104 @@ import (
 	"testing"
 )
 
-const humanHelp = `Usage: skelefoo [help|version] [--help] [--format human|json]
-       skelefoo skills inspect <source> [--help] [--format human|json]
-       skelefoo skills install <source> --target <directory> --dry-run [--help] [--format human|json]
-       skelefoo init <destination> --profile go-cli --name <name> --id <id> --module <path> [--dry-run] [--help] [--format human|json]
+const humanHelp = `SkeleFoo dev  /  Offline developer tools
+  skelefoo <command> [options]
 
-Commands:
-  help     Show available commands and usage.
-  version  Show the development version.
-  skills inspect  Inspect a local skill structurally.
-  skills install  Preview installation of a local skill without writing files.
-    --target  Installation root; required for preview.
-    --dry-run  Preview only; required. Actual installation is unavailable.
-  init     Generate a standalone Go CLI project at a new path under a local parent under exclusive control (macOS ARM64 only).
-    --profile  Project profile; go-cli is required.
-    --name  Project display name; required.
-    --id  Product ID; required.
-    --module  Go module path; required.
-    --dry-run  Preview without writing files.
+Start a Go CLI
+  init            Preview or generate a project.
+  Only init without --dry-run writes project files.
+  Generation requires macOS ARM64.
+  skelefoo init ./example --profile go-cli --name Example \
+    --id example --module example.com/example --dry-run
 
-Options:
-  --help    Show this help.
-  --format  Select human (default) or json output; specify once.
+Review a local skill
+  skills inspect  Check structure, not safety.
+  skills install  Preview only. Requires --dry-run.
+  skelefoo skills inspect ./example-skill
 
-No command needs an existing project or network. Only init without --dry-run can write project files; --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.
-Exit codes: 0 success; 1 output write failure or local operation failure; 2 operation has conflicts; 3 usage error (unknown command, invalid argument or invalid format).
+Reference
+  help            Show available commands and usage.
+  version         Show the development version.
+` + commonHelp + `Exit: 0 success  1 failure  2 conflict  3 usage error
+
+Learn more
+  skelefoo help init
+  skelefoo help skills
+  skelefoo help --format json
+` + docsHelp
+
+const commonHelp = `
+Options
+  --help          Show help without writing.
+  --format        human (default) or json. Specify once.
 `
+
+const docsHelp = "Docs: github.com/pablobernardo/skelefoo\n      docs/user/README.md\n"
+
+const initHelp = `SkeleFoo dev  /  init
+Preview or generate a standalone Go CLI.
+  skelefoo init <destination> --profile go-cli \
+    --name <name> --id <id> --module <path> [--dry-run]
+
+Required
+  <destination>   New path for generation.
+  --profile       Project profile; go-cli is required.
+  --name          Project display name; required.
+  --id            Product ID; required.
+  --module        Go module path; required.
+Optional
+  --dry-run       Preview without writing files.
+
+Preview first
+  skelefoo init ./example --profile go-cli --name Example \
+    --id example --module example.com/example --dry-run
+Without --dry-run, init creates the project.
+Use macOS ARM64 and a local parent directory under
+your exclusive control. Even an empty destination
+may pass preview but fail generation.
+` + commonHelp + moreHelp
+
+const moreHelp = "\nLearn more\n  skelefoo help\n" + docsHelp
+
+const skillsHelp = `SkeleFoo dev  /  skills
+  skelefoo skills <command>
+Source: a local directory containing SKILL.md.
+
+Inspect without running the skill
+  skelefoo skills inspect ./example-skill
+Note: Structure only. Safety and compatibility
+      are not verified.
+
+Preview installation
+  skelefoo skills install ./example-skill \
+    --target ./skills --dry-run
+Requires <source>, --target and --dry-run.
+Target is the installation root. No files written.
+` + commonHelp + "\nLearn more\n  skelefoo help skills inspect\n  skelefoo help skills install\n" + docsHelp
+
+const skillMore = commonHelp + "\nLearn more\n  skelefoo help skills\n" + docsHelp
+
+const inspectHelp = `SkeleFoo dev  /  skills inspect
+  skelefoo skills inspect <source>
+Source: a local directory containing SKILL.md.
+
+Inspect without running the skill
+  skelefoo skills inspect ./example-skill
+Note: Structure only. Safety and compatibility
+      are not verified.
+` + skillMore
+
+const installHelp = `SkeleFoo dev  /  skills install
+  skelefoo skills install <source> \
+    --target <directory> --dry-run
+Source: a local directory containing SKILL.md.
+
+Preview installation
+  skelefoo skills install ./example-skill \
+    --target ./skills --dry-run
+Requires <source>, --target and --dry-run.
+Target is the installation root. No files written.
+` + skillMore
 
 const jsonHelp = `{
   "api_version":"v1","command":"help","ok":true,"result":{
@@ -88,7 +160,7 @@ func TestInjectedVersion(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"help"}, strings.Replace(humanHelp, oldSummary, newSummary, 1)},
+		{[]string{"help"}, strings.NewReplacer("SkeleFoo dev", "SkeleFoo v0.1.0", oldSummary, newSummary).Replace(humanHelp)},
 		{[]string{"help", "--format", "json"}, strings.Replace(jsonHelp, oldSummary, newSummary, 1)},
 		{[]string{"version"}, "v0.1.0\n"},
 		{[]string{"version", "--format", "json"}, `{"api_version":"v1","command":"version","ok":true,"result":{"version":"v0.1.0"}}` + "\n"},
@@ -134,10 +206,29 @@ func TestStandaloneCLI(t *testing.T) {
 		{name: "help flag", args: []string{"--help"}, stdout: humanHelp},
 		{name: "command help", args: []string{"version", "--help"}, stdout: humanHelp},
 		{name: "legacy repeated help", args: []string{"version", "--help", "--help"}, stdout: humanHelp},
-		{name: "skills group help", args: []string{"skills", "--help"}, stdout: humanHelp},
+		{
+			name: "explicit init topic before JSON", args: []string{"help", "init", "--format", "json"}, exit: 3, jsonOutput: true,
+			stdout: `{"api_version":"v1","command":"help","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"init\"."}}`,
+		},
+		{
+			name: "explicit skill topic after JSON", args: []string{"--format", "json", "help", "skills", "install"}, exit: 3, jsonOutput: true,
+			stdout: `{"api_version":"v1","command":"help","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"skills\"."}}`,
+		},
+		{
+			name: "explicit JSON topic precedes extra argument", args: []string{"help", "skills", "inspect", "extra", "--format", "json"}, exit: 3, jsonOutput: true,
+			stdout: `{"api_version":"v1","command":"help","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"skills\"."}}`,
+		},
+		{name: "help init", args: []string{"help", "init"}, stdout: initHelp},
+		{name: "help skills", args: []string{"help", "skills"}, stdout: skillsHelp},
+		{name: "help inspect", args: []string{"help", "skills", "inspect"}, stdout: inspectHelp},
+		{name: "help install", args: []string{"help", "skills", "install"}, stdout: installHelp},
+		{name: "install help", args: []string{"skills", "install", "--help"}, stdout: installHelp},
+		{name: "unknown topic", args: []string{"help", "audit"}, exit: 3, stderr: "Invalid argument: \"audit\".\n"},
+		{name: "extra topic", args: []string{"help", "init", "extra"}, exit: 3, stderr: "Invalid argument: \"extra\".\n"},
+		{name: "skills group help", args: []string{"skills", "--help"}, stdout: skillsHelp},
 		{name: "preview help without operands", args: []string{"skills", "install", "--help", "--format", "json"}, stdout: jsonHelp, jsonOutput: true},
-		{name: "inspect help without operands", args: []string{"skills", "inspect", "--help"}, stdout: humanHelp},
-		{name: "init help without operands", args: []string{"init", "--help"}, stdout: humanHelp},
+		{name: "inspect help without operands", args: []string{"skills", "inspect", "--help"}, stdout: inspectHelp},
+		{name: "init help without operands", args: []string{"init", "--help"}, stdout: initHelp},
 		{name: "JSON init help without operands", args: []string{"--format", "json", "init", "--help"}, stdout: jsonHelp, jsonOutput: true},
 		{name: "human version", args: []string{"version"}, stdout: "dev\n"},
 		{name: "explicit human", args: []string{"--format", "human", "version"}, stdout: "dev\n"},

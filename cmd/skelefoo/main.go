@@ -99,8 +99,9 @@ type envelope struct {
 	Error      *diagnostic `json:"error,omitempty"`
 }
 
-func parse(args []string) (command, source, target string, project initOptions, jsonMode bool, problem *diagnostic) {
+func parse(args []string) (command, topic, source, target string, project initOptions, jsonMode bool, problem *diagnostic) {
 	var helpCount int
+	var jsonTopicError *diagnostic
 	var seenFormat, seenSkillVerb, seenTarget, dryRun bool
 	fail := func(id, format string, values ...any) {
 		if problem == nil {
@@ -169,6 +170,18 @@ func parse(args []string) (command, source, target string, project initOptions, 
 			}
 		case (command == inspectCommand || command == installCommand) && source == "":
 			source = arg
+		case command == helpCommand:
+			switch {
+			case topic == "" && (arg == initCommand || arg == skillsGroup):
+				if problem == nil {
+					jsonTopicError = &diagnostic{invalidArgument, fmt.Sprintf("Invalid argument: %q.", arg)}
+				}
+				topic = arg
+			case topic == skillsGroup && (arg == inspectVerb || arg == installVerb):
+				topic += " " + arg
+			default:
+				fail(invalidArgument, "Invalid argument: %q.", arg)
+			}
 		case command != "":
 			fail(invalidArgument, "Invalid argument: %q.", arg)
 		case arg == skillsGroup || arg == initCommand:
@@ -190,6 +203,11 @@ func parse(args []string) (command, source, target string, project initOptions, 
 			}
 		}
 	}
+	// Explicit topics are human-only. Preserve the first v1 diagnostic
+	// even when --format json follows the topic and other invalid arguments.
+	if jsonMode && jsonTopicError != nil {
+		problem = jsonTopicError
+	}
 	if command == initCommand {
 		if helpCount == 0 || project != (initOptions{}) {
 			if message := project.missing(); message != "" {
@@ -197,12 +215,17 @@ func parse(args []string) (command, source, target string, project initOptions, 
 			}
 		}
 		if helpCount > 0 && problem == nil {
-			command = helpCommand
+			topic, command = initCommand, helpCommand
 		}
 		return
 	}
-	if command == "" || (helpCount > 0 && problem == nil && source == "" && !seenTarget && !dryRun) {
+	if command == "" {
 		command = helpCommand
+	}
+	if helpCount > 0 && problem == nil && source == "" && !seenTarget && !dryRun {
+		if command != helpCommand {
+			topic, command = skillTopic(command), helpCommand
+		}
 		return
 	}
 	if command == installCommand {
@@ -220,43 +243,120 @@ func parse(args []string) (command, source, target string, project initOptions, 
 		fail(invalidArgument, "Specify a skill source.")
 	}
 	if helpCount > 0 && problem == nil {
-		command = helpCommand
+		topic, command = skillTopic(command), helpCommand
 	}
 	return
 }
 
-func helpText() string {
+func skillTopic(command string) string {
+	switch command {
+	case skillsGroup:
+		return skillsGroup
+	case inspectCommand:
+		return inspectName
+	case installCommand:
+		return installName
+	}
+	return ""
+}
+
+const projectExample = `  skelefoo init ./example --profile go-cli --name Example \
+    --id example --module example.com/example --dry-run
+`
+const inspectExample = "  skelefoo skills inspect ./example-skill\n"
+
+func helpText(topic string) string {
 	var out strings.Builder
-	var names []string
-	for _, command := range discovery.Commands {
-		if command.Usage == "" {
-			names = append(names, command.Name)
+	label := topic
+	if label == "" {
+		label = "Offline developer tools"
+	}
+	fmt.Fprintf(&out, "SkeleFoo %s  /  %s\n", version, label)
+	row := func(name, description string) {
+		fmt.Fprintf(&out, "  %-16s%s\n", name, description)
+	}
+	more := "  skelefoo help\n"
+	switch topic {
+	case "":
+		out.WriteString("  skelefoo <command> [options]\n\nStart a Go CLI\n")
+		row(initCommand, "Preview or generate a project.")
+		out.WriteString("  Only init without --dry-run writes project files.\n  Generation requires macOS ARM64.\n")
+		out.WriteString(projectExample)
+		out.WriteString("\nReview a local skill\n")
+		row(inspectName, "Check structure, not safety.")
+		row(installName, "Preview only. Requires --dry-run.")
+		out.WriteString(inspectExample)
+		out.WriteString("\nReference\n")
+		for _, entry := range discovery.Commands {
+			if entry.Usage == "" {
+				row(entry.Name, entry.Summary)
+			}
+		}
+		more = "  skelefoo help init\n  skelefoo help skills\n  skelefoo help --format json\n"
+	case initCommand:
+		out.WriteString("Preview or generate a standalone Go CLI.\n")
+		writeUsage(&out, initInfo.Usage, nameFlag)
+		out.WriteString("\nRequired\n")
+		row("<destination>", "New path for generation.")
+		for _, option := range initInfo.Options {
+			if option.Name == dryRunFlag {
+				out.WriteString("Optional\n")
+			}
+			row(option.Name, option.Description)
+		}
+		out.WriteString("\nPreview first\n")
+		out.WriteString(projectExample)
+		out.WriteString(`Without --dry-run, init creates the project.
+Use macOS ARM64 and a local parent directory under
+your exclusive control. Even an empty destination
+may pass preview but fail generation.
+`)
+	case skillsGroup, inspectName, installName:
+		if topic == skillsGroup {
+			out.WriteString("  skelefoo skills <command>\n")
+			more = "  skelefoo help skills inspect\n  skelefoo help skills install\n"
+		} else {
+			for _, entry := range discovery.Commands {
+				if entry.Name == topic {
+					writeUsage(&out, entry.Usage, targetFlag)
+				}
+			}
+			more = "  skelefoo help skills\n"
+		}
+		out.WriteString("Source: a local directory containing SKILL.md.\n")
+		if topic != installName {
+			out.WriteString("\nInspect without running the skill\n")
+			out.WriteString(inspectExample)
+			out.WriteString("Note: Structure only. Safety and compatibility\n      are not verified.\n")
+		}
+		if topic != inspectName {
+			out.WriteString(`
+Preview installation
+  skelefoo skills install ./example-skill \
+    --target ./skills --dry-run
+Requires <source>, --target and --dry-run.
+Target is the installation root. No files written.
+`)
 		}
 	}
-	globalUsage := fmt.Sprintf("[%s] [%s %s]", helpFlag, formatFlag, strings.Join(discovery.Formats, "|"))
-	fmt.Fprintf(&out, "Usage: skelefoo [%s] %s\n", strings.Join(names, "|"), globalUsage)
-	for _, command := range discovery.Commands {
-		if command.Usage != "" {
-			fmt.Fprintf(&out, "       skelefoo %s %s\n", command.Usage, globalUsage)
-		}
+	out.WriteString("\nOptions\n")
+	row(helpFlag, "Show help without writing.")
+	row(formatFlag, "human (default) or json. Specify once.")
+	if topic == "" {
+		out.WriteString("Exit: 0 success  1 failure  2 conflict  3 usage error\n")
 	}
-	out.WriteString("\nCommands:\n")
-	for _, command := range discovery.Commands {
-		fmt.Fprintf(&out, "  %-7s  %s\n", command.Name, command.Summary)
-		for _, option := range command.Options {
-			fmt.Fprintf(&out, "    %s  %s\n", option.Name, option.Description)
-		}
-	}
-	out.WriteString("\nOptions:\n")
-	for _, option := range discovery.Options {
-		fmt.Fprintf(&out, "  %-8s  %s\n", option.Name, option.Description)
-	}
-	fmt.Fprintf(&out, "\n%s\nExit codes: 0 %s; %d %s; %d %s; %d %s.\n", discovery.Constraints, discovery.ExitCodes[0], failureExit, discovery.ExitCodes[failureExit], conflictExit, discovery.ExitCodes[conflictExit], usageExit, discovery.ExitCodes[usageExit])
+	out.WriteString("\nLearn more\n")
+	out.WriteString(more)
+	out.WriteString("Docs: github.com/pablobernardo/skelefoo\n      docs/user/README.md\n")
 	return out.String()
 }
 
+func writeUsage(out *strings.Builder, usage, breakBefore string) {
+	fmt.Fprintf(out, "  skelefoo %s\n", strings.Replace(usage, " "+breakBefore, " \\\n    "+breakBefore, 1))
+}
+
 func run(args []string) int {
-	command, source, target, project, jsonMode, problem := parse(args)
+	command, topic, source, target, project, jsonMode, problem := parse(args)
 	var report skills.Report
 	var plan initResult
 	exit := 0
@@ -295,7 +395,7 @@ func run(args []string) int {
 		case command == versionCommand:
 			_, err = fmt.Println(version)
 		case command == helpCommand:
-			_, err = fmt.Print(helpText())
+			_, err = fmt.Print(helpText(topic))
 		case command == initCommand:
 			_, err = fmt.Print(initText(plan))
 		default:

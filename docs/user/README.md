@@ -99,6 +99,21 @@ With `--format json`, read one v1 object from stdout, including usage diagnostic
 If a temporary path is rejected because an ancestor is a symbolic link, check `pwd -P` and work from the trusted physical directory.
 
 For a usage error such as a missing required option, correct the command before retrying.
-Use `skelefoo --help` for global help. This release has no command-specific help.
+Use `skelefoo --help` for global help. The v0.1.0 release has no command-specific help.
+
+### Contextual help (development builds only)
+
+With a [local build](../developer/README.md#build-and-run), choose a task. Both forms show the same human help without running the operation:
+
+| Task | Topic | Flag |
+| --- | --- | --- |
+| Start a Go CLI | `./skelefoo help init` | `./skelefoo init --help` |
+| Explore skills | `./skelefoo help skills` | `./skelefoo skills --help` |
+| Inspect a skill | `./skelefoo help skills inspect` | `./skelefoo skills inspect --help` |
+| Preview installation | `./skelefoo help skills install` | `./skelefoo skills install --help` |
+
+In human mode these topics now exit 0 instead of 3 after `help`. Invalid arguments still produce usage errors even with `--help`.
+JSON v1 still rejects explicit topics (`help init --format json`, exit 3). `init --help --format json` returns the global catalog.
+For automation, `./skelefoo help --format json` returns the full v1 catalog, not a filtered view.
 
 [Documentation index](../README.md)

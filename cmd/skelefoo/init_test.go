@@ -86,14 +86,14 @@ func testInitCLI(t *testing.T, binary string) {
 	}
 	t.Run("help with complete preview arguments", func(t *testing.T) {
 		help := append(args, "--help")
-		if out := run(t, help, 0, ""); out != humanHelp {
+		if out := run(t, help, 0, ""); out != initHelp {
 			t.Fatalf("expected help, got %q", out)
 		}
 		assertJSON(t, run(t, jsonArgs(help), 0, ""), jsonHelp)
 	})
 	t.Run("help with complete generation arguments", func(t *testing.T) {
 		help := append(append([]string{}, generate...), "--help")
-		if out := run(t, help, 0, ""); out != humanHelp {
+		if out := run(t, help, 0, ""); out != initHelp {
 			t.Fatalf("expected help, got %q", out)
 		}
 		assertJSON(t, run(t, jsonArgs(help), 0, ""), jsonHelp)
