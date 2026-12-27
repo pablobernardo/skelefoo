@@ -1,0 +1,104 @@
+# Use SkeleFoo v0.1.0
+
+This guide uses the [installed CLI](../../README.md#installation) on an Apple silicon Mac.
+No Go toolchain is needed to generate files. To work on SkeleFoo itself, see [development](../developer/README.md).
+
+Start in a fresh private directory on a local volume. Use a physical path without symbolic links or `..`.
+The examples use relative paths from that directory. Stop if a command fails unexpectedly.
+
+## Plan your first project
+
+```sh
+skelefoo init ./example --profile go-cli --name Example \
+  --id example --module example.com/example --dry-run
+```
+
+- `./example` is the project directory itself. The only profile, `go-cli`, creates a standalone Go starter.
+- `--name` sets the display name. The executable name uses lowercase and replaces spaces with hyphens.
+- `--id` starts with a lowercase ASCII letter and uses lowercase ASCII letters and digits only. It sets the task prefix (`EXAMPLE`).
+- `--module` sets the Go module path. Use a lowercase dotted host followed by a project path. No host is contacted.
+
+Look for `skelefoo/go-cli@1` and ten file paths with SHA-256 digests.
+A preview neither reserves the destination nor tests write access. Even an empty directory can pass preview but block generation.
+
+The starter includes a Go module, a command with tests, and project documentation.
+Compare the listed paths with what you intend to create. Add `--format json` to capture the plan for automation.
+
+## Generate the project
+
+**Create the project (macOS ARM64 only).** Use a nonexistent destination under an existing writable parent.
+Prevent concurrent changes to the parent chain and the entire workspace, including staging, until completion.
+Only run this if you want to write the files:
+
+```sh
+skelefoo init ./example --profile go-cli --name Example \
+  --id example --module example.com/example
+```
+
+Expect `Status: generated`. Open `example/README.md` for the starter's own instructions. It doesn't depend on SkeleFoo.
+
+## Understand destination conflicts
+
+| Destination before the command | Preview | Generation |
+| --- | --- | --- |
+| Missing under a suitable parent | Plan, exit 0 | Creates the project, exit 0 |
+| Existing empty directory | Plan, exit 0 | Error, exit 1 |
+| The project you just generated | Conflict, exit 2 | Conflict, exit 2; no overwrite |
+
+Try a read-only check after generation:
+
+```sh
+skelefoo init ./example --profile go-cli --name Example \
+  --id example --module example.com/example --dry-run --format json
+```
+
+Expect exit 2, not a second project. The preview completed (`ok: true`) but the destination is occupied.
+Choose a new path rather than deleting an existing directory to make the command succeed.
+
+## Inspect a local skill
+
+Use one directory containing `SKILL.md`, not a collection. If you don't have one, these shell commands **create a sample** in your working directory:
+
+```sh
+mkdir example-skill &&
+  printf '%s\n' '---' 'name: example-skill' 'description: A local example.' '---' 'Explain the example.' > example-skill/SKILL.md
+```
+
+Run the inspection on the directory, not the Markdown file:
+
+```sh
+skelefoo skills inspect ./example-skill
+```
+
+Expect the name `example-skill`, the description, a file list and a warning.
+Inspection checks structure, not safety or compatibility.
+
+## Preview a skill installation
+
+```sh
+skelefoo skills install ./example-skill --target ./my-skills --dry-run --format json
+```
+
+The target is a **root**: the preview proposes `./my-skills/example-skill` but writes nothing.
+`skills install` requires `--dry-run`; actual installation is unavailable.
+
+Look under `result` for the destination and planned operations. No installation root is created.
+
+## Automation and troubleshooting
+
+Human output is the default. Try `skelefoo help --format json` for discovery.
+With `--format json`, read one v1 object from stdout, including usage diagnostics. Check the exit code as well as `ok`.
+
+| Exit | Meaning | Next step |
+| --- | --- | --- |
+| 0 | Success | Check whether you requested a preview or a write. |
+| 1 | Input, local operation or output failure | Discard incomplete output. Check paths and permissions. Inspect any reported partial directory before retrying. |
+| 2 | Conflict | Review the reported paths and choose a new destination. A completed preview can have `ok: true`. |
+| 3 | Incorrect usage | Compare required arguments with `skelefoo --help`, not `skelefoo help init`. |
+
+If a temporary path is rejected because an ancestor is a symbolic link, check `pwd -P` and work from the trusted physical directory.
+
+For a usage error such as a missing required option, correct the command before retrying.
+Use `skelefoo --help` for global help. This release has no command-specific help.
+
+[Documentation index](../README.md)

@@ -4,40 +4,55 @@
 
 SkeleFoo brings together engineering practices and developer tools for Skele projects. It covers both how we build software and how our products expose capabilities to people and agents.
 
-**Status — Unreleased.** The offline Go CLI can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
+**[v0.1.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.1.0) is an experimental release for Apple silicon Macs.** The offline CLI can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
 
 ## Try the CLI
 
-Build from the repository root with Go 1.24 or later. The offline build requires the pinned YAML and `golang.org/x/sys` modules in the Go module cache:
+Already installed? Run these from any directory. You don't need Go, a repository or a network connection.
 
 ```sh
-GOTOOLCHAIN=local GOPROXY=off go build -o skelefoo ./cmd/skelefoo
-./skelefoo --help
-./skelefoo version             # dev
-./skelefoo help --format json
+skelefoo version
+skelefoo --help
 ```
 
-The executable works offline outside a repository. Human output is the default. Use `--format json` for one v1 JSON object on stdout, including usage diagnostics. Exit codes: `0` success, `1` input or local failure (discard incomplete output), `2` conflict, `3` incorrect usage. See [CLI basics](docs/odd/FOO-001.md).
+Expect `v0.1.0` and a list of commands. Help is global, even with `init --help`.
+Start with a [project preview](#preview-or-generate-a-new-go-cli) or [inspect a skill](#inspect-a-local-skill).
 
-### Inspect a local skill
+### Installation
 
-Point to one directory containing `SKILL.md`, not a repository of skills. The target is a **root**: the following preview proposes `./my-skills/example-skill`. It never installs anything.
-
-```sh
-./skelefoo skills inspect ./example-skill
-./skelefoo skills install ./example-skill --target ./my-skills --dry-run --format json
-```
-
-See [inspection and preview](docs/odd/FOO-002A.md) for accepted inputs and limitations.
+Get the Darwin ARM64 archive and `SHA256SUMS` from the [v0.1.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.1.0).
+In a fresh private directory, check the archive against the trusted release checksum and inspect its contents before extracting it.
+Keep `skelefoo`, `LICENSE`, `LICENSE-TEMPLATES` and `THIRD_PARTY_NOTICES` together in a new directory.
+Stop on discrepancies or a macOS security warning. This build is not notarized.
+Use the full path to the executable instead of `skelefoo` below if its directory isn't on your `PATH`.
 
 ### Preview or generate a new Go CLI
 
+Work in a private local directory you control. Use physical paths without symbolic links or `..`.
+First, **preview without writing**:
+
 ```sh
-./skelefoo init ./example --profile go-cli --name Example \
+skelefoo init ./example --profile go-cli --name Example \
   --id example --module example.com/example --dry-run
 ```
 
-Add `--format json` to compare file paths and SHA-256 digests in automation. The destination is the project directory itself. **Keep `--dry-run` to preview without writing.** Removing it now [generates the project](docs/odd/FOO-006A.2.md) on macOS ARM64 only. Use a nonexistent destination under a stable local parent. You must prevent changes by other processes to the parent chain and the entire workspace, including staging, until completion. Inspect any reported partial directory before retrying.
+Look for the `skelefoo/go-cli@1` plan and ten file digests. Nothing is written.
+[Understand the arguments and generate your project](docs/user/README.md#plan-your-first-project).
+Generation requires a new destination, even if an empty directory passes preview.
+
+### Inspect a local skill
+
+Point `skelefoo skills inspect ./example-skill` at one directory containing `SKILL.md`.
+[Create a sample and preview its installation](docs/user/README.md#inspect-a-local-skill).
+Inspection does not certify safety. Actual installation is unavailable.
+
+### Automation and troubleshooting
+
+Use `skelefoo help --format json` for discovery. See [JSON, exit codes and recovery](docs/user/README.md#automation-and-troubleshooting).
+
+## Build and test from source
+
+Follow the [developer guide](docs/developer/README.md) for the offline build, tests and a tour of the implementation.
 
 ## What we want to make easier
 
@@ -46,9 +61,11 @@ Add `--format json` to compare file paths and SHA-256 digests in automation. The
 - Estimate review effort before changes become difficult to split.
 - Install reusable skills from Skele and third-party repositories without requiring Node.js or npx for the installer itself.
 
-Writing skills and validating standards are future work. Any future network operations, such as retrieving a remote skill, must be explicit. Consumer applications remain independent of SkeleFoo at build and runtime.
+Writing skills and validating standards are future work. There are no `audit` or `adopt` commands in v0.1.0. Any future network operations, such as retrieving a remote skill, must be explicit. Consumer applications remain independent of SkeleFoo at build and runtime.
 
 ## Start here
+
+Browse the [documentation by task and reader](docs/README.md).
 
 1. Explore the [philosophy](docs/philosophy.md), [engineering patterns](docs/engineering/intelligent-tooling.md) and [roadmap](docs/design.md).
 2. Read the [assessment findings](docs/odd/FOO-000.md) and their limits.
@@ -69,8 +86,6 @@ for your project.
 [Third-party materials](THIRD_PARTY_NOTICES) and external templates retain
 their own terms. User content remains subject to its owners' rights. Neither
 license grants rights to brand assets or trademarks.
-
-See the [draft release notes](docs/odd/FOO-REL-001.md#draft-release-notes--skelefoo-v010) for archive verification and local installation.
 
 ## Built with Gentle AI
 
