@@ -1,4 +1,7 @@
-# Use SkeleFoo v0.1.0
+# Use SkeleFoo
+
+The examples target v0.1.0 unless marked for the [v0.2.0 candidate](../odd/FOO-REL-003.md).
+Run `skelefoo version` to check your binary. The candidate features are also in current development builds.
 
 This guide uses the [installed CLI](../../README.md#installation) on an Apple silicon Mac.
 No Go toolchain is needed to generate files. To work on SkeleFoo itself, see [development](../developer/README.md).
@@ -101,9 +104,9 @@ If a temporary path is rejected because an ancestor is a symbolic link, check `p
 For a usage error such as a missing required option, correct the command before retrying.
 Use `skelefoo --help` for global help. The v0.1.0 release has no command-specific help.
 
-### Read engineering guides offline (development builds only)
+### Read engineering guides offline (v0.2.0 candidate)
 
-With the development binary on your PATH, run these from any directory:
+With the candidate binary on your PATH, run these from any directory:
 
 ```sh
 skelefoo guides list
@@ -129,7 +132,7 @@ any previously published snapshot of that knowledge version. Never reuse a publi
 metadata, selection or Markdown byte changes. Assign a new knowledge version and update the CLI fixtures
 instead. Executable-only changes may reuse an identical snapshot.
 
-### Contextual help (development builds only)
+### Contextual help (v0.2.0 candidate)
 
 With a [local build](../developer/README.md#build-and-run), choose a task. Both forms show the same human help without running the operation:
 
@@ -147,7 +150,7 @@ In human mode these topics now exit 0 instead of 3 after `help`. Invalid argumen
 JSON v1 still rejects explicit topics (`help init --format json`, exit 3). `init --help --format json` returns the global catalog.
 For automation, `./skelefoo help --format json` returns the full v1 catalog, not a filtered view.
 
-### Operational output (development builds only)
+### Operational output (v0.2.0 candidate)
 
 Human reports have changed since v0.1.0. Default shows the outcome, affected paths, conflicts and next steps.
 Use `--verbose` once after `init`, `skills inspect` or `skills install` for technical details:
