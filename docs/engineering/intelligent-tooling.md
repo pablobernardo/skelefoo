@@ -1,6 +1,6 @@
 # Tools for people, automation and agents
 
-Proposed patterns for [the seven principles](../philosophy.md). Select the rows relevant to an actual capability. Examples are design probes, not a released protocol.
+Proposed patterns for [the seven principles](../philosophy.md). Select the rows relevant to an actual capability. General examples are design probes, not a released protocol. The SkeleFoo profile below identifies implemented behavior separately.
 
 ## Example — a turn with optional narration
 

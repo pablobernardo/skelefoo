@@ -30,6 +30,9 @@ func testGuides(t *testing.T, binary string) {
 		{"cli-experience", "CLI experience for people and automation", "proposed", "Design CLIs for people and automation."},
 		{"development-workflow", "Development workflow", "proposed-pilot", "Plan and verify engineering changes."},
 		{"documentation", "Documentation by reader and task", "proposed", "Write documentation by reader and task."},
+		{"filesystem-layout", "Skele Filesystem Layout v1", "proposed", "Plan file ownership and storage locations."},
+		{"intelligent-tooling", "Tools for people, automation and agents", "proposed", "Design tools for people, automation and agents."},
+		{"release-channels", "Versioning, release channels and distribution", "proposed", "Plan versioning, release channels and distribution."},
 	} {
 		doc, err := os.ReadFile("../../docs/engineering/" + g.id + ".md")
 		if err != nil {
@@ -37,7 +40,12 @@ func testGuides(t *testing.T, binary string) {
 		}
 		body := string(doc)
 		marker := "Proposed recommendations"
-		if g.status == "proposed-pilot" {
+		switch g.id {
+		case "filesystem-layout", "release-channels":
+			marker = "Proposed convention"
+		case "intelligent-tooling":
+			marker = "Proposed patterns"
+		case "development-workflow":
 			marker = "Proposed — Pilot"
 		}
 		if !strings.HasPrefix(body, "# "+g.title+"\n") || !strings.Contains(body, marker) {
