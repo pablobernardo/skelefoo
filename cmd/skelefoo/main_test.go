@@ -43,6 +43,7 @@ const commonHelp = `
 Options
   --help          Show help without writing.
   --format        human (default) or json. Specify once.
+  --verbose       Human operations only; not with --help.
 `
 
 const docsHelp = "Docs: github.com/pablobernardo/skelefoo\n      docs/user/README.md\n"
@@ -223,6 +224,20 @@ func TestStandaloneCLI(t *testing.T) {
 		{name: "help inspect", args: []string{"help", "skills", "inspect"}, stdout: inspectHelp},
 		{name: "help install", args: []string{"help", "skills", "install"}, stdout: installHelp},
 		{name: "install help", args: []string{"skills", "install", "--help"}, stdout: installHelp},
+		{name: "verbose version", args: []string{"version", "--verbose"}, exit: 3, stderr: "Invalid argument: \"--verbose\".\n"},
+		{name: "duplicate verbose", args: []string{"init", "--verbose", "--verbose"}, exit: 3, stderr: "Error: Specify --verbose only once.\nNext: skelefoo help init\n"},
+		{name: "verbose with help", args: []string{"init", "--verbose", "--help"}, exit: 3, stderr: "Error: Cannot combine --verbose with --help.\nNext: skelefoo help init\n"},
+		{name: "help before verbose", args: []string{"skills", "inspect", "--help", "--verbose"}, exit: 3, stderr: "Error: Cannot combine --verbose with --help.\nNext: skelefoo help skills inspect\n"},
+		{name: "verbose install help", args: []string{"skills", "install", "--verbose", "--help"}, exit: 3, stderr: "Error: Cannot combine --verbose with --help.\nNext: skelefoo help skills install\n"},
+		{name: "generation verbose help", args: []string{"init", "./example", "--profile", "go-cli", "--name", "Example", "--id", "example", "--module", "example.com/example", "--verbose", "--help"}, exit: 3, stderr: "Error: Cannot combine --verbose with --help.\nNext: skelefoo help init\n"},
+		{name: "inspection verbose help", args: []string{"skills", "inspect", "./example-skill", "--verbose", "--help"}, exit: 3, stderr: "Error: Cannot combine --verbose with --help.\nNext: skelefoo help skills inspect\n"},
+		{name: "installation verbose help", args: []string{"skills", "install", "./example-skill", "--target", "./my-skills", "--dry-run", "--verbose", "--help"}, exit: 3, stderr: "Error: Cannot combine --verbose with --help.\nNext: skelefoo help skills install\n"},
+		{name: "verbose before JSON", args: []string{"init", "--verbose", "--force", "--format", "json"}, exit: 3, jsonOutput: true,
+			stdout: `{"api_version":"v1","command":"init","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"--verbose\"."}}`},
+		{name: "verbose after JSON", args: []string{"--format", "json", "skills", "inspect", "--verbose"}, exit: 3, jsonOutput: true,
+			stdout: `{"api_version":"v1","command":"skills.inspect","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"--verbose\"."}}`},
+		{name: "earlier error before verbose", args: []string{"init", "--bad", "--verbose", "--format", "json"}, exit: 3, jsonOutput: true,
+			stdout: `{"api_version":"v1","command":"init","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"--bad\"."}}`},
 		{name: "unknown topic", args: []string{"help", "audit"}, exit: 3, stderr: "Invalid argument: \"audit\".\n"},
 		{name: "extra topic", args: []string{"help", "init", "extra"}, exit: 3, stderr: "Invalid argument: \"extra\".\n"},
 		{name: "skills group help", args: []string{"skills", "--help"}, stdout: skillsHelp},

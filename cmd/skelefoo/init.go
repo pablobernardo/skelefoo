@@ -127,20 +127,29 @@ func initGenerationFailure(plan projectinit.Plan, err error) *diagnostic {
 	return &diagnostic{initPartial, fmt.Sprintf("Project initialization partially completed at %q; created %q: %q", plan.Destination, plan.Created, err.Error())}
 }
 
-func initText(plan initResult) string {
+func initText(plan initResult, verbose bool) string {
 	var out strings.Builder
-	if plan.Mode != "" {
-		fmt.Fprintf(&out, "Mode: %s\nStatus: %s\n", plan.Mode, plan.Status)
+	next := "Review the planned files before running init without --dry-run."
+	switch {
+	case len(plan.Conflicts) != 0:
+		if plan.Mode == "" {
+			out.WriteString("Conflict: Preview only; no files written.\n")
+		} else {
+			out.WriteString("Conflict: Generation blocked; no files written.\n")
+		}
+		next = "Choose a different destination, then preview again. See skelefoo help init."
+	case plan.Status == "generated":
+		out.WriteString("Generated: Project created.\n")
+		next = "See README.md in the destination for build and test commands."
+	default:
+		out.WriteString("Preview: No files written.\n")
 	}
-	for _, field := range []struct{ label, value string }{
-		{"Destination", plan.Destination}, {"Profile", plan.Profile}, {"Name", plan.Name}, {"ID", plan.ID},
-		{"Module", plan.Module}, {"Executable", plan.Executable}, {"Prefix", plan.Prefix}, {"Template", plan.Template},
-	} {
-		fmt.Fprintf(&out, "%s: %q\n", field.label, field.value)
-	}
-	out.WriteString("Files:\n")
-	for _, file := range plan.Files {
-		fmt.Fprintf(&out, "  %q  %s\n", file.Path, file.SHA256)
+	fmt.Fprintf(&out, "Destination: %q\n", plan.Destination)
+	if len(plan.Created) != 0 {
+		out.WriteString("Created:\n")
+		for _, path := range plan.Created {
+			fmt.Fprintf(&out, "  %q\n", path)
+		}
 	}
 	if len(plan.Conflicts) != 0 {
 		out.WriteString("Conflicts:\n")
@@ -148,11 +157,33 @@ func initText(plan initResult) string {
 			fmt.Fprintf(&out, "  %q\n", conflict)
 		}
 	}
-	if len(plan.Created) != 0 {
-		out.WriteString("Created:\n")
-		for _, path := range plan.Created {
-			fmt.Fprintf(&out, "  %q\n", path)
+	if verbose {
+		if plan.Mode != "" {
+			fmt.Fprintf(&out, "Mode: %s\nStatus: %s\n", plan.Mode, plan.Status)
+		}
+		for _, field := range []struct{ label, value string }{
+			{"Profile", plan.Profile}, {"Name", plan.Name}, {"ID", plan.ID},
+			{"Module", plan.Module}, {"Executable", plan.Executable}, {"Prefix", plan.Prefix},
+		} {
+			fmt.Fprintf(&out, "%s: %q\n", field.label, field.value)
 		}
 	}
+	fmt.Fprintf(&out, "Template: %q\n", plan.Template)
+	if verbose {
+		out.WriteString("Files (SHA-256 of planned bytes):\n")
+		for _, file := range plan.Files {
+			fmt.Fprintf(&out, "  %q  %s\n", file.Path, file.SHA256)
+		}
+		out.WriteString("Note: These digests are not a post-write verification.\n")
+	} else {
+		if plan.Status != "generated" {
+			out.WriteString("Files:\n")
+			for _, file := range plan.Files {
+				fmt.Fprintf(&out, "  %q\n", file.Path)
+			}
+		}
+		out.WriteString("Note: Add --verbose for metadata and planned SHA-256 digests.\n")
+	}
+	fmt.Fprintf(&out, "Next: %s\n", next)
 	return out.String()
 }
