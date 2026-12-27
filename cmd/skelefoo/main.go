@@ -72,6 +72,7 @@ var discovery = struct {
 				{dryRunFlag, "Preview only; required. Actual installation is unavailable."},
 			},
 		},
+		listInfo, showInfo,
 		initInfo,
 	},
 	Options: []optionInfo{
@@ -115,7 +116,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 		switch {
 		case arg == helpFlag:
 			helpCount++
-			if helpCount > 1 && (command == skillsGroup || command == inspectCommand || command == installCommand || command == initCommand) {
+			if helpCount > 1 && (command == guidesGroup || command == listCommand || command == showCommand || command == skillsGroup || command == inspectCommand || command == installCommand || command == initCommand) {
 				fail(invalidArgument, "Specify --help only once.")
 			}
 		case arg == formatFlag:
@@ -166,6 +167,15 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			target = args[i]
 		case arg == "" || strings.HasPrefix(arg, "-"):
 			fail(invalidArgument, "Invalid argument: %q.", arg)
+		case command == guidesGroup:
+			switch arg {
+			case "list":
+				command = listCommand
+			case "show":
+				command = showCommand
+			default:
+				fail(unknownCommand, "Unknown command: %q.", guidesGroup+" "+arg)
+			}
 		case command == skillsGroup && !seenSkillVerb:
 			seenSkillVerb = true
 			switch arg {
@@ -176,15 +186,17 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			default:
 				fail(unknownCommand, "Unknown command: %q.", skillsGroup+" "+arg)
 			}
-		case (command == inspectCommand || command == installCommand) && source == "":
+		case (command == inspectCommand || command == installCommand || command == showCommand) && source == "":
 			source = arg
 		case command == helpCommand:
 			switch {
-			case topic == "" && (arg == initCommand || arg == skillsGroup):
+			case topic == "" && (arg == initCommand || arg == skillsGroup || arg == guidesGroup):
 				if problem == nil {
 					jsonArgumentError = &diagnostic{invalidArgument, fmt.Sprintf("Invalid argument: %q.", arg)}
 				}
 				topic = arg
+			case topic == guidesGroup && (arg == "list" || arg == "show"):
+				topic += " " + arg
 			case topic == skillsGroup && (arg == inspectVerb || arg == installVerb):
 				topic += " " + arg
 			default:
@@ -192,7 +204,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			}
 		case command != "":
 			fail(invalidArgument, "Invalid argument: %q.", arg)
-		case arg == skillsGroup || arg == initCommand:
+		case arg == skillsGroup || arg == initCommand || arg == guidesGroup:
 			command = arg
 			if helpCount > 1 {
 				fail(invalidArgument, "Specify --help only once.")
@@ -235,7 +247,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 	}
 	if helpCount > 0 && problem == nil && source == "" && !seenTarget && !dryRun {
 		if command != helpCommand {
-			topic, command = skillTopic(command), helpCommand
+			topic, command = commandTopic(command), helpCommand
 		}
 		return
 	}
@@ -248,19 +260,33 @@ func parse(args []string) (command, topic, source, target string, project initOp
 		}
 	}
 	switch {
+	case command == guidesGroup:
+		fail(invalidArgument, "Specify guides list or guides show.")
+	case command == showCommand && source == "":
+		fail(invalidArgument, "Specify a guide.")
 	case command == skillsGroup:
 		fail(invalidArgument, "Specify skills inspect or skills install.")
 	case (command == inspectCommand || command == installCommand) && source == "":
 		fail(invalidArgument, "Specify a skill source.")
 	}
+	// A supplied guide ID must be valid even when requesting help.
+	if helpCount > 0 && problem == nil && command == showCommand {
+		_, problem = queryGuides(command, source)
+	}
 	if helpCount > 0 && problem == nil {
-		topic, command = skillTopic(command), helpCommand
+		topic, command = commandTopic(command), helpCommand
 	}
 	return
 }
 
-func skillTopic(command string) string {
+func commandTopic(command string) string {
 	switch command {
+	case guidesGroup:
+		return guidesGroup
+	case listCommand:
+		return listName
+	case showCommand:
+		return showName
 	case skillsGroup:
 		return skillsGroup
 	case inspectCommand:
@@ -297,13 +323,16 @@ func helpText(topic string) string {
 		row(inspectName, "Check structure, not safety.")
 		row(installName, "Preview only. Requires --dry-run.")
 		out.WriteString(inspectExample)
+		out.WriteString("\nRead engineering guides\n")
+		row(listName, listInfo.Summary)
+		row(showName, showInfo.Summary)
 		out.WriteString("\nReference\n")
 		for _, entry := range discovery.Commands {
 			if entry.Usage == "" {
 				row(entry.Name, entry.Summary)
 			}
 		}
-		more = "  skelefoo help init\n  skelefoo help skills\n  skelefoo help --format json\n"
+		more = "  skelefoo help init\n  skelefoo help skills\n  skelefoo help guides\n  skelefoo help --format json\n"
 	case initCommand:
 		out.WriteString("Preview or generate a standalone Go CLI.\n")
 		writeUsage(&out, initInfo.Usage, nameFlag)
@@ -322,6 +351,15 @@ Use macOS ARM64 and a local parent directory under
 your exclusive control. Even an empty destination
 may pass preview but fail generation.
 `)
+	case guidesGroup, listName, showName:
+		if topic != showName {
+			fmt.Fprintf(&out, "  skelefoo %s\n%s\n", listInfo.Usage, listInfo.Summary)
+		}
+		if topic != listName {
+			fmt.Fprintf(&out, "  skelefoo %s\n%s\n  skelefoo guides show documentation\n", showInfo.Usage, showInfo.Summary)
+		}
+		out.WriteString("Use an exact guide ID from guides list.\nReading offline does not adopt recommendations.\n")
+		more = "  skelefoo help guides list\n  skelefoo help guides show\n"
 	case skillsGroup, inspectName, installName:
 		if topic == skillsGroup {
 			out.WriteString("  skelefoo skills <command>\n")
@@ -353,7 +391,9 @@ Target is the installation root. No files written.
 	out.WriteString("\nOptions\n")
 	row(helpFlag, "Show help without writing.")
 	row(formatFlag, "human (default) or json. Specify once.")
-	row(verboseFlag, "Human operations only; not with --help.")
+	if topic != guidesGroup && topic != listName && topic != showName {
+		row(verboseFlag, "Human operations only; not with --help.")
+	}
 	if topic == "" {
 		out.WriteString("Exit: 0 success  1 failure  2 conflict  3 usage error\n")
 	}
@@ -375,7 +415,7 @@ func humanDiagnostic(command string, problem *diagnostic) string {
 	if problem.ID == initPartial {
 		return "Partial: " + problem.Message + "\nWarning: Retained entries may be incomplete.\nNext: Inspect the reported path before retrying."
 	}
-	topic := skillTopic(command)
+	topic := commandTopic(command)
 	if command == initCommand {
 		topic = initCommand
 	}
@@ -395,11 +435,17 @@ func run(args []string) int {
 	command, topic, source, target, project, jsonMode, verbose, problem := parse(args)
 	var report skills.Report
 	var plan initResult
+	var guides guideResult
 	exit := 0
 	if problem != nil {
 		exit = usageExit
 	} else if command == initCommand {
 		plan, problem, exit = runInit(project)
+	} else if command == listCommand || command == showCommand {
+		guides, problem = queryGuides(command, source)
+		if problem != nil {
+			exit = usageExit
+		}
 	} else if command == inspectCommand || command == installCommand {
 		report, problem, exit = runSkill(command, source, target)
 	}
@@ -421,6 +467,8 @@ func run(args []string) int {
 				output.Result = report
 			case initCommand:
 				output.Result = plan
+			case listCommand, showCommand:
+				output.Result = guides
 			}
 		}
 		err = json.NewEncoder(os.Stdout).Encode(output)
@@ -432,6 +480,8 @@ func run(args []string) int {
 			_, err = fmt.Println(version)
 		case command == helpCommand:
 			_, err = fmt.Print(helpText(topic))
+		case command == listCommand || command == showCommand:
+			_, err = fmt.Print(guides.text())
 		case command == initCommand:
 			_, err = fmt.Print(initText(plan, verbose))
 		default:

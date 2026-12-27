@@ -101,6 +101,33 @@ If a temporary path is rejected because an ancestor is a symbolic link, check `p
 For a usage error such as a missing required option, correct the command before retrying.
 Use `skelefoo --help` for global help. The v0.1.0 release has no command-specific help.
 
+### Read engineering guides offline (development builds only)
+
+With the development binary on your PATH, run these from any directory:
+
+```sh
+skelefoo guides list
+skelefoo guides show documentation
+skelefoo guides list --format json
+skelefoo guides show cli-experience --format json
+```
+
+Choose an exact ID from the list: `cli-experience`, `development-workflow` or `documentation`.
+The list shows editorial status and a summary in ID order. `proposed` means guidance, not a requirement;
+`proposed-pilot` marks an experiment. Reading a guide does not adopt it or change your project.
+No checkout, network, configuration or AI provider is required. Relative links are optional references
+in the source repository; the CLI neither follows them nor loads additional guides.
+
+`show` prints the original Markdown. Unknown IDs, paths and missing or extra arguments are usage errors (exit 3).
+For automation, JSON v1 uses `command: "guides.list"` with `result.guides` (id, title, summary, status)
+or `command: "guides.show"` with `result.guide` (the same fields plus the full Markdown in `content`).
+Both return `result.knowledge_version`, independent of the executable version and JSON API version.
+
+**Snapshot policy:** Before publishing, compare the ordered catalog and every guide's exact content with
+any previously published snapshot of that knowledge version. Never reuse a published version if an ID,
+metadata, selection or Markdown byte changes. Assign a new knowledge version and update the CLI fixtures
+instead. Executable-only changes may reuse an identical snapshot.
+
 ### Contextual help (development builds only)
 
 With a [local build](../developer/README.md#build-and-run), choose a task. Both forms show the same human help without running the operation:
@@ -108,6 +135,9 @@ With a [local build](../developer/README.md#build-and-run), choose a task. Both 
 | Task | Topic | Flag |
 | --- | --- | --- |
 | Start a Go CLI | `./skelefoo help init` | `./skelefoo init --help` |
+| Explore guides | `./skelefoo help guides` | `./skelefoo guides --help` |
+| List guides | `./skelefoo help guides list` | `./skelefoo guides list --help` |
+| Read a guide | `./skelefoo help guides show` | `./skelefoo guides show --help` |
 | Explore skills | `./skelefoo help skills` | `./skelefoo skills --help` |
 | Inspect a skill | `./skelefoo help skills inspect` | `./skelefoo skills inspect --help` |
 | Preview installation | `./skelefoo help skills install` | `./skelefoo skills install --help` |
