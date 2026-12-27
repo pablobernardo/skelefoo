@@ -15,7 +15,7 @@ skelefoo version
 skelefoo --help
 ```
 
-Expect `v0.1.0` and a list of commands. Help is global, even with `init --help`.
+Expect `v0.1.0` and a list of commands. The release has global help only. In a [development build](docs/developer/README.md#build-and-run), try `./skelefoo help init` or `./skelefoo skills --help`.
 Start with a [project preview](#preview-or-generate-a-new-go-cli) or [inspect a skill](#inspect-a-local-skill).
 
 ### Installation
