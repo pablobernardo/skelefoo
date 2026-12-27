@@ -28,6 +28,10 @@ Review a local skill
   skills install  Preview only. Requires --dry-run.
   skelefoo skills inspect ./example-skill
 
+Read engineering guides
+  guides list     List guides and editorial status.
+  guides show     Read one guide as Markdown.
+
 Reference
   help            Show available commands and usage.
   version         Show the development version.
@@ -36,6 +40,7 @@ Reference
 Learn more
   skelefoo help init
   skelefoo help skills
+  skelefoo help guides
   skelefoo help --format json
 ` + docsHelp
 
@@ -123,6 +128,8 @@ const jsonHelp = `{
         {"name":"--target","description":"Installation root; required for preview."},
         {"name":"--dry-run","description":"Preview only; required. Actual installation is unavailable."}
       ]},
+      {"name":"guides list","summary":"List guides and editorial status.","usage":"guides list"},
+      {"name":"guides show","summary":"Read one guide as Markdown.","usage":"guides show <guide>"},
       {"name":"init","summary":"Generate a standalone Go CLI project at a new path under a local parent under exclusive control (macOS ARM64 only).","usage":"init <destination> --profile go-cli --name <name> --id <id> --module <path> [--dry-run]","options":[
         {"name":"--profile","description":"Project profile; go-cli is required."}, {"name":"--name","description":"Project display name; required."},
         {"name":"--id","description":"Product ID; required."}, {"name":"--module","description":"Go module path; required."},
@@ -303,6 +310,7 @@ func TestStandaloneCLI(t *testing.T) {
 			}
 		})
 	}
+	t.Run("guides", func(t *testing.T) { testGuides(t, binary) })
 	t.Run("local skills", func(t *testing.T) { testSkillCLI(t, binary) })
 	t.Run("project init", func(t *testing.T) { testInitCLI(t, binary) })
 }
