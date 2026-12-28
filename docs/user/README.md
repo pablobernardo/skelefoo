@@ -250,9 +250,10 @@ skelefoo guides list --format json
 skelefoo guides show cli-experience --format json
 ```
 
-Choose an exact ID from the list. Knowledge `0.2.0` includes `cli-experience`, `development-workflow`,
+Choose an exact ID from the list. Knowledge `0.3.0` includes `cli-experience`, `development-workflow`,
 `documentation`, `filesystem-layout`, `intelligent-tooling`, `release-channels`, `release-engineering`
-and `verification-and-evidence`. The earlier `0.1.0` snapshot contains the first six.
+and `verification-and-evidence`. Compared with `0.2.0`, only the text of `verification-and-evidence`
+changed. The earlier `0.1.0` snapshot contains the first six.
 
 The list shows editorial status and a summary in ID order. The workflow moved from `proposed-pilot`
 (experimental) in `0.1.0` to `recommended` (voluntary practice) in `0.2.0`. The other guides are
