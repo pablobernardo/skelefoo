@@ -3,7 +3,10 @@
 **FOO-REL-000 · Proposed convention.** Products adopt the parts they need under
 [governance](../../GOVERNANCE.md). Existing installations keep their contracts.
 This document creates no channels, branches, installers, storage or migration
-requirements. Local SkeleFoo development builds report `dev`; release builds report their version. SkeleFoo has no updater.
+requirements.
+
+Update discovery, artifact download, installation and activation are separate capabilities.
+Products should document explicitly which operations they support.
 
 ## What is being versioned?
 
@@ -45,7 +48,7 @@ an explicit tag, a direct download and an automatic selection:
 
 1. Check the intended product, channel, supported generation and upgrade path.
    Reject drafts, contradictory tag and prerelease metadata, and unknown
-   compatibility. GitHub Latest, publication time and the highest version are
+   compatibility. On GitHub, Latest, publication time and the highest version are
    not compatibility checks. If no eligible asset exists, leave the installation alone.
 2. Match the exact OS, architecture, version and asset. Check what existing
    clients actually select: a legacy client may recognize a familiar asset
@@ -80,21 +83,13 @@ commit, checks and release instead of copying their history into another ledger.
   independent verification. Prefer an annotated tag such as `v0.1.0` on that
   exact commit. Do not move a published tag. Record the full commit ID in the
   release metadata and check the tag resolves to it.
-- **Build.** Pin the toolchain and dependencies. Inject the release version at
-  build time, retaining `dev` locally. Compare the executable's human and
-  structured version output with the tag. Record OS, architecture and build
-  settings. Distinguish cross-compilation from native validation; matching
-  local builds alone do not prove reproducibility across environments.
-- **Package.** Use explicit names such as `skelefoo_v0.1.0_darwin_arm64.tar.gz`.
-  Include the approved license and required third-party notices. Test the
-  unpacked binary. Generate `SHA256SUMS` from the final assets after any signing
-  or packaging. A matching checksum detects corruption, not publisher identity.
+- **Build and package.** See [release engineering](release-engineering.md) for
+  reproducible builds, artifact checks and verification on supported targets.
 - **Authorize and publish.** Obtain explicit maintainer approval for tagging
   and public distribution. State the channel, compatibility, verified targets,
   limitations and migration needs in release notes. Keep release permissions
   and triggers separate from Pages. A manual release is sufficient when it
   can be checked reliably; a website deployment is not release authorization.
-- **Verify delivery.** Check the public release flags, tag, asset names and
-  source. Download the published archive and checksums, verify them against
-  the approved digests, then smoke-test the extracted binary on a supported
-  target. Local installation is a separate, optional decision.
+- **Verify delivery.** Confirm the published channel, tag and asset selection.
+  Check the delivered package as described in release engineering. Local
+  installation is a separate, optional decision.

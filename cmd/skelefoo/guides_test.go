@@ -26,29 +26,22 @@ func testGuides(t *testing.T, binary string) {
 	}
 	var catalog []map[string]string
 	var list strings.Builder
-	for _, g := range []struct{ id, title, status, summary string }{
-		{"cli-experience", "CLI experience for people and automation", "proposed", "Design CLIs for people and automation."},
-		{"development-workflow", "Development workflow", "proposed-pilot", "Plan and verify engineering changes."},
-		{"documentation", "Documentation by reader and task", "proposed", "Write documentation by reader and task."},
-		{"filesystem-layout", "Skele Filesystem Layout v1", "proposed", "Plan file ownership and storage locations."},
-		{"intelligent-tooling", "Tools for people, automation and agents", "proposed", "Design tools for people, automation and agents."},
-		{"release-channels", "Versioning, release channels and distribution", "proposed", "Plan versioning, release channels and distribution."},
+	for _, g := range []struct{ id, title, status, summary, marker string }{
+		{"cli-experience", "CLI experience for people and automation", "proposed", "Design CLIs for people and automation.", "Proposed recommendations"},
+		{"development-workflow", "Development workflow", "recommended", "Plan, verify and integrate engineering changes.", "Recommended practice · Voluntary adoption"},
+		{"documentation", "Documentation by reader and task", "proposed", "Write documentation by reader and task.", "Proposed recommendations"},
+		{"filesystem-layout", "Skele Filesystem Layout v1", "proposed", "Plan installation paths, file ownership and storage.", "Proposed convention"},
+		{"intelligent-tooling", "Tools for people, automation and agents", "proposed", "Design tools for people, automation and AI agents.", "Proposed patterns"},
+		{"release-channels", "Versioning, release channels and distribution", "proposed", "Choose versions, release channels and upgrade policies.", "Proposed convention"},
+		{"release-engineering", "Release engineering", "proposed", "Build, package and verify release artifacts.", "Status: Proposed"},
+		{"verification-and-evidence", "Verification and evidence", "proposed", "Verify final artifacts and reuse valid evidence.", "Status: Proposed"},
 	} {
 		doc, err := os.ReadFile("../../docs/engineering/" + g.id + ".md")
 		if err != nil {
 			t.Fatal(err)
 		}
 		body := string(doc)
-		marker := "Proposed recommendations"
-		switch g.id {
-		case "filesystem-layout", "release-channels":
-			marker = "Proposed convention"
-		case "intelligent-tooling":
-			marker = "Proposed patterns"
-		case "development-workflow":
-			marker = "Proposed — Pilot"
-		}
-		if !strings.HasPrefix(body, "# "+g.title+"\n") || !strings.Contains(body, marker) {
+		if !strings.HasPrefix(body, "# "+g.title+"\n") || !strings.Contains(body, g.marker) {
 			t.Errorf("stale metadata for %s", g.id)
 		}
 		meta := map[string]string{"id": g.id, "title": g.title, "status": g.status, "summary": g.summary}
@@ -61,13 +54,13 @@ func testGuides(t *testing.T, binary string) {
 		meta["content"] = body
 		expected, _ := json.Marshal(meta)
 		delete(meta, "content")
-		assertJSON(t, check(args+" --format json", 0, ""), `{"api_version":"v1","command":"guides.show","ok":true,"result":{"knowledge_version":"0.1.0","guide":`+string(expected)+`}}`)
+		assertJSON(t, check(args+" --format json", 0, ""), `{"api_version":"v1","command":"guides.show","ok":true,"result":{"knowledge_version":"0.2.0","guide":`+string(expected)+`}}`)
 	}
 	if got := check("guides list", 0, ""); got != list.String() {
 		t.Errorf("unexpected list %q", got)
 	}
 	expected, _ := json.Marshal(catalog)
-	assertJSON(t, check("guides list --format json", 0, ""), `{"api_version":"v1","command":"guides.list","ok":true,"result":{"knowledge_version":"0.1.0","guides":`+string(expected)+`}}`)
+	assertJSON(t, check("guides list --format json", 0, ""), `{"api_version":"v1","command":"guides.list","ok":true,"result":{"knowledge_version":"0.2.0","guides":`+string(expected)+`}}`)
 	for _, topic := range []string{"guides", "guides list", "guides show"} {
 		out := check("help "+topic, 0, "")
 		if !strings.Contains(out, "skelefoo "+topic) || out != check(topic+" --help", 0, "") {
