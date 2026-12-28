@@ -1,7 +1,6 @@
 # Use SkeleFoo
 
-The examples target v0.1.0 unless marked for the [v0.2.0 candidate](../odd/FOO-REL-003.md).
-Run `skelefoo version` to check your binary. The candidate features are also in current development builds.
+These examples use [v0.2.0](../odd/FOO-REL-003.md). Run `skelefoo version` to check your binary.
 
 This guide uses the [installed CLI](../../README.md#installation) on an Apple silicon Mac.
 No Go toolchain is needed to generate files. To work on SkeleFoo itself, see [development](../developer/README.md).
@@ -21,7 +20,7 @@ skelefoo init ./example --profile go-cli --name Example \
 - `--id` starts with a lowercase ASCII letter and uses lowercase ASCII letters and digits only. It sets the task prefix (`EXAMPLE`).
 - `--module` sets the Go module path. Use a lowercase dotted host followed by a project path. No host is contacted.
 
-Look for `skelefoo/go-cli@1` and ten file paths with SHA-256 digests.
+Look for `skelefoo/go-cli@1` and ten file paths. Add `--verbose` to see planned SHA-256 digests.
 A preview neither reserves the destination nor tests write access. Even an empty directory can pass preview but block generation.
 
 The starter includes a Go module, a command with tests, and project documentation.
@@ -38,7 +37,7 @@ skelefoo init ./example --profile go-cli --name Example \
   --id example --module example.com/example
 ```
 
-Expect `Status: generated`. Open `example/README.md` for the starter's own instructions. It doesn't depend on SkeleFoo.
+After `Generated: Project created.` appears, open `example/README.md` for the starter's own instructions. It doesn't depend on SkeleFoo.
 
 ## Understand destination conflicts
 
@@ -102,11 +101,11 @@ With `--format json`, read one v1 object from stdout, including usage diagnostic
 If a temporary path is rejected because an ancestor is a symbolic link, check `pwd -P` and work from the trusted physical directory.
 
 For a usage error such as a missing required option, correct the command before retrying.
-Use `skelefoo --help` for global help. The v0.1.0 release has no command-specific help.
+Use `skelefoo --help` for global help or `skelefoo help init` for project help.
 
-### Read engineering guides offline (v0.2.0 candidate)
+### Read engineering guides offline
 
-With the candidate binary on your PATH, run these from any directory:
+With `skelefoo` on your PATH, run these from any directory:
 
 ```sh
 skelefoo guides list
@@ -132,34 +131,34 @@ any previously published snapshot of that knowledge version. Never reuse a publi
 metadata, selection or Markdown byte changes. Assign a new knowledge version and update the CLI fixtures
 instead. Executable-only changes may reuse an identical snapshot.
 
-### Contextual help (v0.2.0 candidate)
+### Contextual help
 
-With a [local build](../developer/README.md#build-and-run), choose a task. Both forms show the same human help without running the operation:
+Both forms show the same human help without running the operation:
 
 | Task | Topic | Flag |
 | --- | --- | --- |
-| Start a Go CLI | `./skelefoo help init` | `./skelefoo init --help` |
-| Explore guides | `./skelefoo help guides` | `./skelefoo guides --help` |
-| List guides | `./skelefoo help guides list` | `./skelefoo guides list --help` |
-| Read a guide | `./skelefoo help guides show` | `./skelefoo guides show --help` |
-| Explore skills | `./skelefoo help skills` | `./skelefoo skills --help` |
-| Inspect a skill | `./skelefoo help skills inspect` | `./skelefoo skills inspect --help` |
-| Preview installation | `./skelefoo help skills install` | `./skelefoo skills install --help` |
+| Start a Go CLI | `skelefoo help init` | `skelefoo init --help` |
+| Explore guides | `skelefoo help guides` | `skelefoo guides --help` |
+| List guides | `skelefoo help guides list` | `skelefoo guides list --help` |
+| Read a guide | `skelefoo help guides show` | `skelefoo guides show --help` |
+| Explore skills | `skelefoo help skills` | `skelefoo skills --help` |
+| Inspect a skill | `skelefoo help skills inspect` | `skelefoo skills inspect --help` |
+| Preview installation | `skelefoo help skills install` | `skelefoo skills install --help` |
 
 In human mode these topics now exit 0 instead of 3 after `help`. Invalid arguments still produce usage errors even with `--help`.
 JSON v1 still rejects explicit topics (`help init --format json`, exit 3). `init --help --format json` returns the global catalog.
-For automation, `./skelefoo help --format json` returns the full v1 catalog, not a filtered view.
+For automation, `skelefoo help --format json` returns the full v1 catalog, not a filtered view.
 
-### Operational output (v0.2.0 candidate)
+### Operational output
 
 Human reports have changed since v0.1.0. Default shows the outcome, affected paths, conflicts and next steps.
 Use `--verbose` once after `init`, `skills inspect` or `skills install` for technical details:
 
 ```sh
-./skelefoo init ./example --profile go-cli --name Example \
+skelefoo init ./example --profile go-cli --name Example \
   --id example --module example.com/example --dry-run --verbose
-./skelefoo skills inspect ./example-skill --verbose
-./skelefoo skills install ./example-skill --target ./my-skills --dry-run --verbose
+skelefoo skills inspect ./example-skill --verbose
+skelefoo skills install ./example-skill --target ./my-skills --dry-run --verbose
 ```
 
 Project digests describe **planned bytes**, not a read-back verification of written files.

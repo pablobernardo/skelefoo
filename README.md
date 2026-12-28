@@ -4,9 +4,9 @@
 
 SkeleFoo brings together engineering practices and developer tools for Skele projects. It covers both how we build software and how our products expose capabilities to people and agents.
 
-**[v0.1.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.1.0) is an experimental release for Apple silicon Macs.** The offline CLI can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
+**[v0.2.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.2.0) is an experimental release for Apple silicon Macs.** The offline CLI can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
 
-The [v0.2.0 candidate](docs/odd/FOO-REL-003.md) adds contextual help, clearer reports and six offline engineering guides. These features are not in the v0.1.0 download.
+[New in v0.2.0](docs/odd/FOO-REL-003.md): contextual help, clearer reports and six offline engineering guides.
 
 ## Try the CLI
 
@@ -17,12 +17,12 @@ skelefoo version
 skelefoo --help
 ```
 
-Expect `v0.1.0` and a list of commands. The release has global help only. In a [development build](docs/developer/README.md#build-and-run), try `./skelefoo help init` or `./skelefoo skills --help`.
+Expect `v0.2.0` and a list of commands. Try `skelefoo help init`, `skelefoo skills --help` or `skelefoo guides list`.
 Start with a [project preview](#preview-or-generate-a-new-go-cli) or [inspect a skill](#inspect-a-local-skill).
 
 ### Installation
 
-Get the Darwin ARM64 archive and `SHA256SUMS` from the [v0.1.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.1.0).
+Get the Darwin ARM64 archive and `SHA256SUMS` from the [v0.2.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.2.0).
 In a fresh private directory, check the archive against the trusted release checksum and inspect its contents before extracting it.
 Keep `skelefoo`, `LICENSE`, `LICENSE-TEMPLATES` and `THIRD_PARTY_NOTICES` together in a new directory.
 Stop on discrepancies or a macOS security warning. This build is not notarized.
@@ -38,7 +38,7 @@ skelefoo init ./example --profile go-cli --name Example \
   --id example --module example.com/example --dry-run
 ```
 
-Look for the `skelefoo/go-cli@1` plan and ten file digests. Nothing is written.
+Look for the `skelefoo/go-cli@1` plan and ten file paths. Add `--verbose` for planned SHA-256 digests. Nothing is written.
 [Understand the arguments and generate your project](docs/user/README.md#plan-your-first-project).
 Generation requires a new destination, even if an empty directory passes preview.
 
@@ -63,7 +63,7 @@ Follow the [developer guide](docs/developer/README.md) for the offline build, te
 - Estimate review effort before changes become difficult to split.
 - Install reusable skills from Skele and third-party repositories without requiring Node.js or npx for the installer itself.
 
-Writing skills and validating standards are future work. There are no `audit` or `adopt` commands in v0.1.0. Any future network operations, such as retrieving a remote skill, must be explicit. Consumer applications remain independent of SkeleFoo at build and runtime.
+Writing skills and validating standards are future work. There are no `audit` or `adopt` commands in v0.2.0. Any future network operations, such as retrieving a remote skill, must be explicit. Consumer applications remain independent of SkeleFoo at build and runtime.
 
 ## Start here
 

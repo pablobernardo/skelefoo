@@ -1,6 +1,6 @@
 # Task index
 
-[The experimental v0.1.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.1.0) is available for macOS ARM64.
+[The experimental v0.2.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.2.0) is available for macOS ARM64.
 This index records the published scope. Individual task documents retain their original status, authorization limits and draft notes.
 Shipping a capability does not adopt a proposed ecosystem standard. For instructions, see the [user guide](../user/README.md).
 
@@ -15,11 +15,10 @@ Shipping a capability does not adopt a proposed ecosystem standard. For instruct
 | [FOO-REL-000](../engineering/release-channels.md) | Proposed | Separate version contracts, isolate distribution channels and verify release delivery |
 | [FOO-REL-001](FOO-REL-001.md) | Released in v0.1.0 | Prepare versioned builds and notices for macOS ARM64 |
 
-## In preparation
+## Released in v0.2.0
 
-[FOO-REL-003](FOO-REL-003.md) covers the v0.2.0 candidate: UX-001 (contextual help),
+[FOO-REL-003](FOO-REL-003.md) covers v0.2.0: UX-001 (contextual help),
 UX-002 (operational output), [FOO-ENG-001](../engineering/development-workflow.md)
 (proposed pilot), FOO-GUIDES-001 (offline retrieval) and FOO-GUIDES-002 (six-guide catalog).
-This is not a publication record.
 
 Future work is listed in the [roadmap](../design.md). Add a task when it becomes actionable.
