@@ -33,7 +33,7 @@ Use the full path to the executable instead of `skelefoo` below if its directory
 In a build from this source, run `skelefoo audit .` from the project directory.
 The report groups local structural facts without running the project or writing files.
 See the [audit examples and JSON contract](docs/user/README.md#inventory-an-existing-project).
-This command is not in v0.4.0.
+This command is part of the [v0.5.0 candidate](docs/odd/FOO-REL-006.md), not v0.4.0.
 
 ### Preview or generate a new Go CLI
 

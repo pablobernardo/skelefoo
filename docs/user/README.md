@@ -250,7 +250,8 @@ skelefoo guides list --format json
 skelefoo guides show cli-experience --format json
 ```
 
-Choose an exact ID from the list. Knowledge `0.3.0` includes `cli-experience`, `development-workflow`,
+Choose an exact ID from the list. The published v0.4.0 includes Knowledge `0.2.0`.
+The [v0.5.0 candidate](../odd/FOO-REL-006.md) includes Knowledge `0.3.0` with `cli-experience`, `development-workflow`,
 `documentation`, `filesystem-layout`, `intelligent-tooling`, `release-channels`, `release-engineering`
 and `verification-and-evidence`. Compared with `0.2.0`, only the text of `verification-and-evidence`
 changed. The earlier `0.1.0` snapshot contains the first six.
