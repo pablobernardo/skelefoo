@@ -19,9 +19,12 @@ const (
 
 var updateInfo = commandInfo{
 	Name:    updateCommand,
-	Summary: "Query stable releases on GitHub.",
-	Usage:   "update --check",
-	Options: []optionInfo{{checkFlag, "Check only; never download or install."}},
+	Summary: "Check stable releases on GitHub or preview an update.",
+	Usage:   "update (--check | --dry-run)",
+	Options: []optionInfo{
+		{checkFlag, "Check only; never download or install."},
+		{dryRunFlag, "Preview applicability and planned actions; never write files."},
+	},
 }
 
 type updateResult struct {
@@ -33,13 +36,15 @@ type updateResult struct {
 	AssetName      string `json:"asset_name,omitempty"`
 }
 
-func checkUpdate() (updateResult, *diagnostic) {
+type releaseCheck func(context.Context, skeleupdate.Config) (skeleupdate.Result, error)
+
+func checkUpdate(check releaseCheck) (updateResult, *diagnostic) {
 	result := updateResult{CurrentVersion: version, Channel: "stable"}
 	if version == "dev" {
 		result.Status = "not_comparable"
 		return result, nil
 	}
-	release, err := skeleupdate.Check(context.Background(), skeleupdate.Config{
+	release, err := check(context.Background(), skeleupdate.Config{
 		Owner: owner, Repository: repository, CurrentVersion: version,
 		AssetName: func(tag string) string {
 			return fmt.Sprintf("skelefoo_%s_%s_%s.tar.gz", tag, runtime.GOOS, runtime.GOARCH)
@@ -75,14 +80,14 @@ func checkUpdate() (updateResult, *diagnostic) {
 	return result, nil
 }
 
-func (r updateResult) text() string {
+func (r updateResult) text(versionLabel string) string {
 	headline := map[string]string{
 		"not_comparable":   "Development builds cannot be compared with releases.",
 		"up_to_date":       "SkeleFoo is up to date.",
 		"update_available": "A new version of SkeleFoo is available.",
 		"ahead":            "SkeleFoo is ahead of the latest stable release.",
 	}[r.Status]
-	text := fmt.Sprintf("%s\nInstalled: %s\nChannel: %s\n", headline, r.CurrentVersion, r.Channel)
+	text := fmt.Sprintf("%s\n%s: %s\nChannel: %s\n", headline, versionLabel, r.CurrentVersion, r.Channel)
 	if r.ReleaseURL != "" {
 		text += fmt.Sprintf("Latest: %s\nRelease: %s\n", r.LatestVersion, r.ReleaseURL)
 	}

@@ -53,14 +53,43 @@ using the absolute path to your build. A passing preview on another platform doe
 
 ## Check release discovery
 
-`./skelefoo update --check` returns `not_comparable` locally for the default `dev` build.
-Only a valid explicit check on a versioned build can contact GitHub. The tests use a
-synthetic HTTP transport in isolated child processes, not the live API.
+Both update modes return `not_comparable` for the default `dev` build, without
+contacting GitHub. Only a valid explicit update request on a versioned build
+can query GitHub. The CLI passes `skeleupdate.Check` to its dispatcher; CLI tests
+pass a stub in isolated child processes and assert the check count and inputs.
+No test request reaches GitHub, and the HTTP transport stays unchanged.
 
 [update.go](../../cmd/skelefoo/update.go) supplies the repository and the exact
 `skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. SkeleUpdate v0.1.0 owns stable
 release selection, pagination and the ten-second deadline. Keep the published
 module pinned; do not use local replacements.
+
+[The preview](../../cmd/skelefoo/update_preview.go) adds product-specific
+applicability to discovery. On macOS and Linux,
+[installation inspection](../../cmd/skelefoo/installation_unix.go) walks
+directories without following links and checks the active link by its literal
+target. It does not read archive or receipt contents. Ownership and mode checks
+are structural only; they do not prove permission to update or eliminate the
+need to recheck state before any future write.
+
+`TestUpdatePreviewCLI` exercises both streams and exit codes through a copy
+of the CLI test binary in an isolated home, and compares the fixture before
+and after each invocation. To reproduce a stream, build the test binary with
+`GOTOOLCHAIN=local GOPROXY=off go test -c -o "$OUT/skelefoo.test" ./cmd/skelefoo`,
+with `OUT` an empty private temporary directory. Copy it to
+`$FIXTURE/.skele/foo/versions/v0.3.0/skelefoo`, add regular files named
+`LICENSE`, `LICENSE-TEMPLATES` and `THIRD_PARTY_NOTICES` alongside it, and
+create `$FIXTURE/.local/bin/skelefoo` as a direct absolute symlink to the
+copy. Use a physical (not symlinked) temporary path for `FIXTURE`. Run:
+
+```sh
+HOME="$FIXTURE" "$FIXTURE/.local/bin/skelefoo" -test.run='^TestUpdateProcess$' -- v0.3.0 preview update --dry-run
+```
+
+Append `--format json` for the JSON stream. The stubbed `preview` result
+advertises v0.4.0. Use `current` for v0.3.0, `ahead` for v0.2.0, `failure` for
+a failed check, or `dev offline` in place of `v0.3.0 preview` to require zero
+Check calls. The invocation parameters are for the test binary only.
 
 ## Trace a command
 
