@@ -1,5 +1,6 @@
-# FOO-REL-004 — Prepare SkeleFoo v0.3.0
+# FOO-REL-004 — SkeleFoo v0.3.0
 
+**[Published v0.3.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.3.0).**
 Follow the [release checks](../engineering/release-channels.md) and
 [release build procedure](../developer/README.md#release-and-diagnostic-builds).
 Build twice from separate clean snapshots of the same integrated commit.

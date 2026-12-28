@@ -1,6 +1,6 @@
 # SkeleFoo documentation
 
-- **New here?** [Understand the product and install v0.2.0](../README.md#installation) or [try the installed CLI](../README.md#try-the-cli).
+- **New here?** [Understand the product and install v0.3.0](../README.md#installation) or [try the installed CLI](../README.md#try-the-cli).
 - **Starting a project?** [Preview a Go CLI](user/README.md#plan-your-first-project), [generate it](user/README.md#generate-the-project) or [resolve a conflict](user/README.md#understand-destination-conflicts).
 - **Evaluating a local skill?** [Inspect its files](user/README.md#inspect-a-local-skill) and [preview its placement](user/README.md#preview-a-skill-installation).
 - **Automating commands?** Read about [JSON, exit codes and recovery](user/README.md#automation-and-troubleshooting).
