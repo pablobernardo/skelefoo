@@ -1,6 +1,6 @@
 # FOO-REL-003 — Prepare SkeleFoo v0.2.0
 
-**Candidate only.** Use the [release checks](../engineering/release-channels.md)
+**[Published v0.2.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.2.0).** Use the [release checks](../engineering/release-channels.md)
 and the [v0.1.0 build procedure](FOO-REL-001.md#candidate-checks) with version
 `v0.2.0` on a clean snapshot of the final integrated commit.
 
@@ -14,7 +14,7 @@ Keep the commit ID, ordered JSON catalog and SHA-256 of each Markdown file toget
 as the knowledge baseline. Compare both metadata and content before reusing a
 published knowledge version.
 
-## Draft release notes — SkeleFoo v0.2.0
+## Release notes — SkeleFoo v0.2.0
 
 Experimental build for Apple silicon Macs. Discover commands by task and read
 engineering guidance offline, without a checkout, network connection or AI provider.
