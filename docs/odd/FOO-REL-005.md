@@ -1,8 +1,8 @@
-# FOO-REL-005 — SkeleFoo v0.4.0 candidate
+# FOO-REL-005 — SkeleFoo v0.4.0
 
-**Unpublished.** [v0.3.0](FOO-REL-004.md) remains the public release.
-Repeat its two independent builds and packaging checks using the
-[candidate build procedure](../developer/README.md#release-and-diagnostic-builds).
+**[Published v0.4.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.4.0).**
+Repeat the two independent builds and packaging checks from [v0.3.0](FOO-REL-004.md) using the
+[release build procedure](../developer/README.md#release-and-diagnostic-builds).
 Keep the diagnostic binary and `knowledge-0.2.0.json` (commit, catalog and
 eight source SHA-256 digests) separate from the distribution.
 
