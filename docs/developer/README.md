@@ -27,7 +27,7 @@ Expect `dev` and a v1 discovery object. The explicit path selects the local buil
 
 SkeleFoo defaults to `-s -w` **only for public release builds**. Do not put these
 flags in GOFLAGS or apply them to development or tests. For the
-[unpublished v0.4.0 candidate](../odd/FOO-REL-005.md), use Go 1.27.5 in a clean snapshot
+[v0.4.0 release](../odd/FOO-REL-005.md), use Go 1.27.5 in a clean snapshot
 of the recorded commit, with the pinned modules cached.
 Set `OUT` to the absolute path of an empty temporary directory first:
 

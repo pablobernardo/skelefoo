@@ -1,6 +1,6 @@
 # Use SkeleFoo
 
-Unless marked as candidate features, these examples use [v0.3.0](../odd/FOO-REL-004.md). Run `skelefoo version` to check your binary.
+These examples use [v0.4.0](../odd/FOO-REL-005.md). Run `skelefoo version` to check your binary.
 
 This guide uses the [installed CLI](../../README.md#installation) on an Apple silicon Mac.
 No Go toolchain is needed to generate files. To work on SkeleFoo itself, see [development](../developer/README.md).
@@ -153,7 +153,7 @@ before trying again.
 
 ### Preview an update
 
-In the v0.4.0 candidate, choose `--dry-run` instead of `--check` to see whether a newer
+Since v0.4.0, choose `--dry-run` instead of `--check` to see whether a newer
 release could apply to this installation:
 
 ```sh
@@ -202,9 +202,9 @@ skelefoo guides list --format json
 skelefoo guides show cli-experience --format json
 ```
 
-Choose an exact ID from the list. The v0.4.0 candidate's Knowledge `0.2.0` includes `cli-experience`, `development-workflow`,
+Choose an exact ID from the list. Knowledge `0.2.0` includes `cli-experience`, `development-workflow`,
 `documentation`, `filesystem-layout`, `intelligent-tooling`, `release-channels`, `release-engineering`
-and `verification-and-evidence`. The published `0.1.0` snapshot contains the first six.
+and `verification-and-evidence`. The earlier `0.1.0` snapshot contains the first six.
 
 The list shows editorial status and a summary in ID order. The workflow moved from `proposed-pilot`
 (experimental) in `0.1.0` to `recommended` (voluntary practice) in `0.2.0`. The other guides are

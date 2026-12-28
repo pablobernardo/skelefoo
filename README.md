@@ -4,9 +4,9 @@
 
 SkeleFoo brings together engineering practices and developer tools for Skele projects. It covers both how we build software and how our products expose capabilities to people and agents.
 
-**[v0.3.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.3.0) is an experimental release for Apple silicon Macs.** The CLI works offline by default. It can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
+**[v0.4.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.4.0) is an experimental release for Apple silicon Macs.** The CLI works offline by default. It can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
 
-**[v0.4.0 candidate](docs/odd/FOO-REL-005.md), not published:** preview updates and consult eight offline guides. The [optional guidance skill](docs/user/README.md#optional-skelefoo-guidance) is available separately from this repository.
+**[New in v0.4.0](docs/odd/FOO-REL-005.md):** preview updates and consult eight offline guides. The [optional guidance skill](docs/user/README.md#optional-skelefoo-guidance) is available separately from this repository.
 
 ## Try the CLI
 
@@ -17,12 +17,12 @@ skelefoo version
 skelefoo --help
 ```
 
-Expect `v0.3.0` and a list of commands. Try `skelefoo help init`, `skelefoo skills --help` or `skelefoo guides list`.
+Expect `v0.4.0` and a list of commands. Try `skelefoo help init`, `skelefoo skills --help` or `skelefoo guides list`.
 Start with a [project preview](#preview-or-generate-a-new-go-cli) or [inspect a skill](#inspect-a-local-skill).
 
 ### Installation
 
-Get the Darwin ARM64 archive and `SHA256SUMS` from the [v0.3.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.3.0).
+Get the Darwin ARM64 archive and `SHA256SUMS` from the [v0.4.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.4.0).
 In a fresh private directory, check the archive against the trusted release checksum and inspect its contents before extracting it.
 Keep `skelefoo`, `LICENSE`, `LICENSE-TEMPLATES` and `THIRD_PARTY_NOTICES` together in a new directory.
 Stop on discrepancies or a macOS security warning. This build is not notarized.
@@ -53,7 +53,7 @@ Inspection does not certify safety. Actual installation is unavailable.
 Use `skelefoo help --format json` for discovery. See [JSON, exit codes and recovery](docs/user/README.md#automation-and-troubleshooting).
 
 See [update statuses and errors](docs/user/README.md#check-for-updates).
-The source CLI also supports [`update --dry-run`](docs/user/README.md#preview-an-update) to check whether a release could apply to the current installation. Only explicit update requests on versioned builds contact GitHub; neither mode downloads release assets or changes the installation.
+The CLI also supports [`update --dry-run`](docs/user/README.md#preview-an-update) to check whether a release could apply to the current installation. Only explicit update requests on versioned builds contact GitHub; neither mode downloads release assets or changes the installation.
 
 ## Build and test from source
 
@@ -66,7 +66,7 @@ Follow the [developer guide](docs/developer/README.md) for the offline build, te
 - Estimate review effort before changes become difficult to split.
 - Install reusable skills from Skele and third-party repositories without requiring Node.js or npx for the installer itself.
 
-Writing skills and validating standards are future work. There are no `audit` or `adopt` commands in v0.3.0. Any future network operations, such as retrieving a remote skill, must be explicit. Consumer applications remain independent of SkeleFoo at build and runtime.
+Writing skills and validating standards are future work. There are no `audit` or `adopt` commands in v0.4.0. Any future network operations, such as retrieving a remote skill, must be explicit. Consumer applications remain independent of SkeleFoo at build and runtime.
 
 ## Start here
 
