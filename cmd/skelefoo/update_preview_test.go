@@ -107,6 +107,13 @@ func TestUpdatePreviewPATH(t *testing.T) {
 	requireFixture(t, os.Mkdir(shadow, 0o755))
 	requireFixture(t, os.Symlink(portable, filepath.Join(shadow, "skelefoo")))
 	managedHome, managed := previewFixture(t, binary, "current")
+	managedAlias := filepath.Join(managedHome, "bin-alias")
+	requireFixture(t, os.Symlink(filepath.Dir(managed), managedAlias))
+	active := filepath.Join(managedHome, ".skele", "foo", "versions", "v0.3.0", "skelefoo")
+	hardlink := filepath.Join(managedHome, "skelefoo")
+	requireFixture(t, os.Link(active, hardlink))
+	wrongBasename := filepath.Join(filepath.Dir(managed), otherName)
+	requireFixture(t, os.Link(active, wrongBasename))
 
 	for _, tc := range []struct {
 		name, executable, argv0, envHome, dir, path, installation, activeVersion, blocker string
@@ -116,6 +123,7 @@ func TestUpdatePreviewPATH(t *testing.T) {
 		{"relative bin on PATH", portable, "skelefoo", home, home, ".local/bin:/usr/bin", "inconsistent", "", "unexpected_active_link"},
 		{"current bin on PATH", portable, "skelefoo", home, binDir, ".:/usr/bin", "inconsistent", "", "unexpected_active_link"},
 		{"aliased bin on PATH", portable, "skelefoo", home, home, alias, "inconsistent", "", "unexpected_active_link"},
+		{"actual alias with unexpected target", aliasEntry, "", home, home, home, "inconsistent", "", "unexpected_active_link"},
 		{"explicit absolute alias", portable, aliasEntry, home, home, home, "inconsistent", "", "unexpected_active_link"},
 		{"explicit relative alias", portable, filepath.Join("bin-alias", "skelefoo"), home, home, home, "inconsistent", "", "unexpected_active_link"},
 		{"explicit canonical entry", unrelated, entry, home, home, home, "inconsistent", "", "unexpected_active_link"},
@@ -128,6 +136,9 @@ func TestUpdatePreviewPATH(t *testing.T) {
 		{"unrelated with aliased PATH", unrelated, "skelefoo", home, home, alias, "portable", "", ""},
 		{"explicit portable path", portable, portable, home, home, binDir, "portable", "", ""},
 		{"no PATH match", portable, "skelefoo", home, home, home, "portable", "", ""},
+		{"ordinary external hardlink", hardlink, "", managedHome, managedHome, managedAlias, "portable", "", ""},
+		{"REG-001 external hardlink with aliased PATH", hardlink, "skelefoo", managedHome, managedHome, managedAlias, "inconsistent", "v0.3.0", "active_version_mismatch"},
+		{"same bin hardlink with wrong basename", wrongBasename, "skelefoo", managedHome, managedHome, managedAlias, "inconsistent", "v0.3.0", "active_version_mismatch"},
 		{"HOME trailing slashes", managed, managed, managedHome + "//", managedHome, managedHome, "managed", "v0.3.0", ""},
 		{"HOME unclean component", managed, managed, managedHome + "/./", managedHome, managedHome, "portable", "", ""},
 	} {
@@ -144,7 +155,9 @@ func TestUpdatePreviewPATH(t *testing.T) {
 			} {
 				args := []string{"-test.run=^TestUpdateProcess$", "--", "v0.3.0", "current", "update", "--dry-run"}
 				cmd := exec.Command(tc.executable, append(args, probe.formatArgs...)...)
-				cmd.Args[0] = tc.argv0
+				if tc.argv0 != "" {
+					cmd.Args[0] = tc.argv0
+				}
 				cmd.Dir = tc.dir
 				cmd.Env = []string{"HOME=" + tc.envHome, "TMPDIR=" + fixture, "PATH=" + tc.path}
 				exit, stdout, stderr := invokeCLI(t, cmd, false)

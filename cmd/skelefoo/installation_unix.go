@@ -57,12 +57,7 @@ func invokedFromEntry(exe, entry string, verifiedAlias *bool) bool {
 	if invoked != entry {
 		// Check the physical parent without cleaning away any link-relative components.
 		dir, _ := filepath.Split(invocation)
-		selectedDir, err := os.Stat(dir + ".")
-		if err != nil || !selectedDir.IsDir() {
-			return false
-		}
-		managedDir, err := os.Stat(filepath.Dir(entry))
-		if err != nil || !os.SameFile(selectedDir, managedDir) {
+		if !sameDirectory(dir+".", filepath.Dir(entry)) {
 			return false
 		}
 	}
@@ -73,8 +68,20 @@ func invokedFromEntry(exe, entry string, verifiedAlias *bool) bool {
 	}
 	running, err := os.Stat(exe)
 	sameFile := err == nil && os.SameFile(selected, running)
-	*verifiedAlias = invoked != entry && sameFile
+	// A matching inode can corroborate an invocation, but a hardlink can share it
+	// from anywhere. Only the reported executable's launcher path qualifies as an alias.
+	*verifiedAlias = invoked != entry && sameFile && filepath.Base(exe) == filepath.Base(entry) &&
+		sameDirectory(filepath.Dir(exe), filepath.Dir(entry))
 	return sameFile
+}
+
+func sameDirectory(path, other string) bool {
+	dir, err := os.Stat(path)
+	if err != nil || !dir.IsDir() {
+		return false
+	}
+	otherDir, err := os.Stat(other)
+	return err == nil && os.SameFile(dir, otherDir)
 }
 
 func inspectVersioned(home, exe, entry, root, current, destination string, verifiedAlias bool) (state, activeVersion, blocker string) {
