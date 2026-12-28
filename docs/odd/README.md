@@ -1,6 +1,6 @@
 # Task index
 
-[The experimental v0.4.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.4.0) is available for macOS ARM64.
+[The experimental v0.5.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.5.0) is available for macOS ARM64.
 This index records the published scope. Individual task documents retain their original status, authorization limits and draft notes.
 Shipping a capability does not adopt a proposed ecosystem standard. For instructions, see the [user guide](../user/README.md).
 
@@ -15,9 +15,9 @@ Shipping a capability does not adopt a proposed ecosystem standard. For instruct
 | [FOO-REL-000](../engineering/release-channels.md) | Proposed | Separate version contracts, isolate distribution channels and verify release delivery |
 | [FOO-REL-001](FOO-REL-001.md) | Released in v0.1.0 | Prepare versioned builds and notices for macOS ARM64 |
 
-## Candidate, not published
+## Released in v0.5.0
 
-[FOO-REL-006](FOO-REL-006.md) prepares v0.5.0 with `audit` and Knowledge 0.3.0.
+[FOO-REL-006](FOO-REL-006.md) includes `audit` and Knowledge 0.3.0.
 
 ## Released in v0.4.0
 

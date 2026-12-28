@@ -1,7 +1,7 @@
 # FOO-REL-006 — SkeleFoo v0.5.0
 
-**Candidate, not published.** The current release is [v0.4.0](FOO-REL-005.md).
-Repeat its [packaging checks](FOO-REL-005.md) with the
+**[Published v0.5.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.5.0)** from commit `8798971fb3f69b8f17c1752a90d2c2ff364eb73b`.
+Repeat the [packaging checks](FOO-REL-005.md) with the
 [release build procedure](../developer/README.md#release-and-diagnostic-builds).
 Keep diagnostic builds and the eight-guide snapshot (`knowledge-0.3.0.json`) private.
 
@@ -41,4 +41,4 @@ legal files with the binary. Stop on any mismatch.
 
 Expect `./skelefoo version --format json` to report `v0.5.0` and API `v1`.
 The ad hoc signature is not Developer ID signing or notarization. Gatekeeper
-may block execution; do not bypass system protections.
+rejected this build during local assessment; do not bypass system protections.
