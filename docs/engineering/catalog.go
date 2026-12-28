@@ -3,7 +3,7 @@ package engineering
 
 import _ "embed"
 
-const KnowledgeVersion = "0.1.0"
+const KnowledgeVersion = "0.2.0"
 
 //go:embed cli-experience.md
 var cli string
@@ -23,6 +23,12 @@ var tooling string
 //go:embed release-channels.md
 var channels string
 
+//go:embed release-engineering.md
+var releaseEngineering string
+
+//go:embed verification-and-evidence.md
+var verification string
+
 type Guide struct {
 	ID      string `json:"id"`
 	Title   string `json:"title"`
@@ -35,10 +41,12 @@ type Guide struct {
 func Catalog() []Guide {
 	return []Guide{
 		{"cli-experience", "CLI experience for people and automation", "proposed", "Design CLIs for people and automation.", cli},
-		{"development-workflow", "Development workflow", "proposed-pilot", "Plan and verify engineering changes.", workflow},
+		{"development-workflow", "Development workflow", "recommended", "Plan, verify and integrate engineering changes.", workflow},
 		{"documentation", "Documentation by reader and task", "proposed", "Write documentation by reader and task.", documentation},
-		{"filesystem-layout", "Skele Filesystem Layout v1", "proposed", "Plan file ownership and storage locations.", layout},
-		{"intelligent-tooling", "Tools for people, automation and agents", "proposed", "Design tools for people, automation and agents.", tooling},
-		{"release-channels", "Versioning, release channels and distribution", "proposed", "Plan versioning, release channels and distribution.", channels},
+		{"filesystem-layout", "Skele Filesystem Layout v1", "proposed", "Plan installation paths, file ownership and storage.", layout},
+		{"intelligent-tooling", "Tools for people, automation and agents", "proposed", "Design tools for people, automation and AI agents.", tooling},
+		{"release-channels", "Versioning, release channels and distribution", "proposed", "Choose versions, release channels and upgrade policies.", channels},
+		{"release-engineering", "Release engineering", "proposed", "Build, package and verify release artifacts.", releaseEngineering},
+		{"verification-and-evidence", "Verification and evidence", "proposed", "Verify final artifacts and reuse valid evidence.", verification},
 	}
 }

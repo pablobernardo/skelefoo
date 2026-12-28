@@ -49,18 +49,14 @@ These priorities guide exploration, not detailed implementation commitments. Def
 - FOO-005 — Validation and [review budgets](../GOVERNANCE.md).
 - FOO-006 — Remaining initialization work and AI context. Only the offline Go CLI starter moves forward; standards adoption and skill management stay separate.
 
-#### Selective access to engineering guides (future exploration)
+#### Selective access to engineering guides
 
-Examples of proposed guidance: [documentation](engineering/documentation.md) and [CLI experience](engineering/cli-experience.md).
+The CLI already provides [offline guide lookup](user/README.md#read-engineering-guides-offline)
+in text and JSON. List summaries, then retrieve the relevant guide by ID.
+Profile filtering and section lookup remain possible future extensions.
 
-Explore read-only lookup for people and agents in any project. Keep versioned Markdown authoritative.
-List short summaries, optionally filtered by profile, then retrieve only the relevant guide or section.
-Possible CLI examples, not available in v0.1.0: `skelefoo guides list`, `skelefoo guides list --profile go-cli`,
-`skelefoo guides show <guide>` and `skelefoo guides show <guide> --format json`.
-
-Where useful, explain purpose, applicability, recommendations, rationale, examples, exceptions, verification
-and related guides. Evaluate shipping a versioned offline snapshot with the CLI. JSON, optional skills and MCP
-could expose selected content and its source version without maintaining separate copies. Prefer references
+Versioned Markdown is authoritative. Optional skills and MCP could expose selected content
+and its source version without maintaining separate copies. Prefer references
 over copying guides into agent instructions or consumer repositories. Keep consumers independent of SkeleFoo.
 
 For FOO-006, `init` could suggest guides without adopting them. For FOO-004, `adopt` could record an explicit

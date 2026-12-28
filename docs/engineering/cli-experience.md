@@ -14,10 +14,9 @@ command help answers “what will this do and how do I run it?”.
   Explain effects before a write, then the expected result and the next step.
 - For a command group, list its operations rather than repeating the entire program's help.
 
-For SkeleFoo, consider `help init` and `init --help` as two routes to the same content,
+For example, consider `help init` and `init --help` as two routes to the same content,
 with `help skills` and `help skills inspect` for groups and nested commands.
-These are design examples: v0.1.0 shows global help for `init --help` and rejects arguments after `help`.
-Review those parsing and exit-status changes separately from layout changes.
+When adding contextual help to a CLI that previously showed only global help, review parsing and exit-status changes separately from layout changes.
 
 Prefer existing command metadata for names, descriptions and supported options across help and structured discovery.
 Check it against actual parsing and execution. Link task guides to the reference rather than maintaining a second grammar.

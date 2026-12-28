@@ -1,6 +1,6 @@
 # Development workflow
 
-**FOO-ENG-001 · Proposed — Pilot**
+Status: Recommended practice · Voluntary adoption
 
 Aim to review one stable outcome with its tests and documentation. Use these steps within your project's existing controls, not as extra approval gates. For a wording fix, reading the diff and checking links may be enough. For a shared parser, compare affected commands against the previous version.
 
@@ -27,7 +27,11 @@ Exercise the requested behavior through its public interface. Prefer determinist
 
 Where the project allows, complete applicable independent verification against the request before final technical review. Resolve foreseeable changes first. Reuse results only while the relevant code, inputs and conditions still match; repeat affected checks after edits.
 
-Before review, confirm the base, exact candidate and included files. Can a reviewer distinguish intentional changes from preserved behavior? Point to the request, reproducible examples and any untested conditions through supported channels.
+Identify the candidate that delivery controls will evaluate. Confirm the baseline, included files and treatment of untracked work before freezing the change. Do not assume approval transfers between different candidate representations.
+
+See [verification and evidence](verification-and-evidence.md) for choosing checks and deciding which results to reuse.
+
+Can a reviewer distinguish intentional changes from preserved behavior? Point to the request, reproducible examples and any untested conditions through supported channels.
 
 ## Review
 
@@ -39,8 +43,8 @@ If blocked, preserve the candidate, finding and available evidence. State what r
 
 Confirm the result still matches the reviewed candidate and delivery is authorized. Keep links to reusable evidence in the existing change record rather than copying logs.
 
-## Learn from the pilot
+## Improve the workflow
 
-Try this on the next 6–10 naturally occurring increments. Use only available observations, such as repeat reviews, post-approval edits, blocked cases, elapsed time or review tokens. Compare similar changes and check for escaped defects before calling a faster process better. Treat missing data as unknown. Keep practices that helped and drop unnecessary steps without weakening required controls.
+Use evidence from real changes to identify avoidable rework. Compare similar outcomes, account for escaped defects and keep only practices whose benefits justify their cost. Missing measurements remain unknown.
 
 See [governance](../../GOVERNANCE.md) for review and adoption policy and [engineering philosophy](../philosophy.md) for the reasoning behind deterministic checks.

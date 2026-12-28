@@ -183,10 +183,13 @@ skelefoo guides list --format json
 skelefoo guides show cli-experience --format json
 ```
 
-Choose an exact ID from the list: `cli-experience`, `development-workflow`, `documentation`,
-`filesystem-layout`, `intelligent-tooling` or `release-channels`.
-The list shows editorial status and a summary in ID order. `proposed` means guidance, not a requirement;
-`proposed-pilot` marks an experiment. Reading a guide does not adopt it or change your project.
+Choose an exact ID from the list. Knowledge `0.2.0` includes `cli-experience`, `development-workflow`,
+`documentation`, `filesystem-layout`, `intelligent-tooling`, `release-channels`, `release-engineering`
+and `verification-and-evidence`. The published `0.1.0` snapshot contains the first six.
+
+The list shows editorial status and a summary in ID order. The workflow moved from `proposed-pilot`
+(experimental) in `0.1.0` to `recommended` (voluntary practice) in `0.2.0`. The other guides are
+`proposed`. Treat status as descriptive text, not an adoption decision. Reading a guide does not change your project.
 No checkout, network, configuration or AI provider is required. Relative links are optional references
 in the source repository; the CLI neither follows them nor loads additional guides.
 
