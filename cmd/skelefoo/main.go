@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/pablobernardo/skelefoo/internal/audit"
 	"github.com/pablobernardo/skelefoo/internal/skills"
 	"github.com/pablobernardo/skeleupdate"
 )
@@ -76,6 +77,7 @@ var discovery = struct {
 		listInfo, showInfo,
 		updateInfo,
 		initInfo,
+		auditInfo,
 	},
 	Options: []optionInfo{
 		{helpFlag, "Show this help."},
@@ -87,7 +89,7 @@ var discovery = struct {
 		0: "success", failureExit: "output write failure, local operation failure or update check failure", conflictExit: "operation has conflicts",
 		usageExit: "usage error (unknown command, invalid argument or invalid format)",
 	},
-	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed, initPreviewFailed, initGenerationFailed, initPartial, updateFailed},
+	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed, initPreviewFailed, initGenerationFailed, initPartial, updateFailed, auditFailed},
 }
 
 type diagnostic struct {
@@ -118,7 +120,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 		switch {
 		case arg == helpFlag:
 			helpCount++
-			if helpCount > 1 && (command == updateCommand || command == guidesGroup || command == listCommand || command == showCommand || command == skillsGroup || command == inspectCommand || command == installCommand || command == initCommand) {
+			if helpCount > 1 && (command == updateCommand || command == guidesGroup || command == listCommand || command == showCommand || command == skillsGroup || command == inspectCommand || command == installCommand || command == initCommand || command == auditCommand) {
 				fail(invalidArgument, "Specify --help only once.")
 			}
 		case arg == formatFlag:
@@ -202,11 +204,11 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			default:
 				fail(unknownCommand, "Unknown command: %q.", skillsGroup+" "+arg)
 			}
-		case (command == inspectCommand || command == installCommand || command == showCommand) && source == "":
+		case (command == inspectCommand || command == installCommand || command == showCommand || command == auditCommand) && source == "":
 			source = arg
 		case command == helpCommand:
 			switch {
-			case topic == "" && (arg == updateCommand || arg == initCommand || arg == skillsGroup || arg == guidesGroup):
+			case topic == "" && (arg == updateCommand || arg == initCommand || arg == skillsGroup || arg == guidesGroup || arg == auditCommand):
 				if problem == nil {
 					jsonArgumentError = &diagnostic{invalidArgument, fmt.Sprintf("Invalid argument: %q.", arg)}
 				}
@@ -220,7 +222,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			}
 		case command != "":
 			fail(invalidArgument, "Invalid argument: %q.", arg)
-		case arg == updateCommand || arg == skillsGroup || arg == initCommand || arg == guidesGroup:
+		case arg == updateCommand || arg == skillsGroup || arg == initCommand || arg == guidesGroup || arg == auditCommand:
 			command = arg
 			if helpCount > 1 {
 				fail(invalidArgument, "Specify --help only once.")
@@ -286,6 +288,8 @@ func parse(args []string) (command, topic, source, target string, project initOp
 		fail(invalidArgument, "Specify skills inspect or skills install.")
 	case (command == inspectCommand || command == installCommand) && source == "":
 		fail(invalidArgument, "Specify a skill source.")
+	case command == auditCommand && source == "":
+		fail(invalidArgument, "Specify a project directory.")
 	}
 	// A supplied guide ID must be valid even when requesting help.
 	if helpCount > 0 && problem == nil && command == showCommand {
@@ -299,8 +303,8 @@ func parse(args []string) (command, topic, source, target string, project initOp
 
 func commandTopic(command string) string {
 	switch command {
-	case updateCommand:
-		return updateCommand
+	case updateCommand, auditCommand:
+		return command
 	case guidesGroup:
 		return guidesGroup
 	case listCommand:
@@ -339,6 +343,9 @@ func helpText(topic string) string {
 		row(initCommand, "Preview or generate a project.")
 		out.WriteString("  Only init without --dry-run writes project files.\n  Generation requires macOS ARM64.\n")
 		out.WriteString(projectExample)
+		out.WriteString("\nInventory a project\n")
+		row(auditCommand, auditInfo.Summary)
+		out.WriteString("  skelefoo audit .\n")
 		out.WriteString("\nReview a local skill\n")
 		row(inspectName, "Check structure, not safety.")
 		row(installName, "Preview only. Requires --dry-run.")
@@ -355,7 +362,11 @@ func helpText(topic string) string {
 				row(entry.Name, entry.Summary)
 			}
 		}
-		more = "  skelefoo help init\n  skelefoo help skills\n  skelefoo help guides\n  skelefoo help update\n  skelefoo help --format json\n"
+		more = "  skelefoo help init\n  skelefoo help audit\n  skelefoo help skills\n  skelefoo help guides\n  skelefoo help update\n  skelefoo help --format json\n"
+	case auditCommand:
+		fmt.Fprintf(&out, "  skelefoo %s [--format human|json]\n%s\n", auditInfo.Usage, auditInfo.Summary)
+		out.WriteString("\nExamples\n  skelefoo audit .\n  skelefoo audit ./project --format json\n")
+		out.WriteString("\nReports structural facts, not quality or compliance.\nUnknown facts can appear in a successful report.\n")
 	case initCommand:
 		out.WriteString("Preview or generate a standalone Go CLI.\n")
 		writeUsage(&out, initInfo.Usage, nameFlag)
@@ -423,7 +434,7 @@ Target is the installation root. No files written.
 	}
 	row(helpFlag, "Show help without writing.")
 	row(formatFlag, "human (default) or json. Specify once.")
-	if topic != updateCommand && topic != guidesGroup && topic != listName && topic != showName {
+	if topic != updateCommand && topic != guidesGroup && topic != listName && topic != showName && topic != auditCommand {
 		row(verboseFlag, "Human operations only; not with --help.")
 	}
 	if topic == "" {
@@ -457,7 +468,7 @@ func humanDiagnostic(command string, problem *diagnostic) string {
 	help := "skelefoo help " + topic
 	next := help
 	switch problem.ID {
-	case inspectFailed, previewFailed, initPreviewFailed, initGenerationFailed:
+	case inspectFailed, previewFailed, initPreviewFailed, initGenerationFailed, auditFailed:
 		next = "Check the path and permissions. See " + help + "."
 	}
 	return "Error: " + problem.Message + "\nNext: " + next
@@ -466,6 +477,7 @@ func humanDiagnostic(command string, problem *diagnostic) string {
 func run(args []string, check releaseCheck) int {
 	command, topic, source, target, project, jsonMode, verbose, updatePreview, problem := parse(args)
 	var report skills.Report
+	var inventory audit.Report
 	var plan initResult
 	var guides guideResult
 	var update updateResult
@@ -482,6 +494,13 @@ func run(args []string, check releaseCheck) int {
 			if preview.Applicability == "blocked" {
 				exit = conflictExit
 			}
+		}
+	} else if command == auditCommand {
+		var err error
+		inventory, err = audit.Inspect(source)
+		if err != nil {
+			problem = &diagnostic{auditFailed, "Could not inspect the project directory."}
+			exit = failureExit
 		}
 	} else if command == initCommand {
 		plan, problem, exit = runInit(project)
@@ -515,6 +534,8 @@ func run(args []string, check releaseCheck) int {
 				output.Result = map[string]string{"version": version}
 			case inspectCommand, installCommand:
 				output.Result = report
+			case auditCommand:
+				output.Result = inventory
 			case initCommand:
 				output.Result = plan
 			case listCommand, showCommand:
@@ -536,6 +557,8 @@ func run(args []string, check releaseCheck) int {
 			_, err = fmt.Print(update.text("Installed"))
 		case command == listCommand || command == showCommand:
 			_, err = fmt.Print(guides.text())
+		case command == auditCommand:
+			_, err = fmt.Print(auditText(inventory))
 		case command == initCommand:
 			_, err = fmt.Print(initText(plan, verbose))
 		default:
