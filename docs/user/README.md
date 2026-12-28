@@ -94,7 +94,7 @@ With `--format json`, read one v1 object from stdout, including usage diagnostic
 | Exit | Meaning | Next step |
 | --- | --- | --- |
 | 0 | Success | Check whether you requested a preview or a write. |
-| 1 | Input, local operation or output failure | Discard incomplete output. Check paths and permissions. Inspect any reported partial directory before retrying. |
+| 1 | Input, operation (including a failed update check) or output failure | Discard incomplete output. Check paths and permissions. Inspect any reported partial directory before retrying. |
 | 2 | Conflict | Review the reported paths and choose a new destination. A completed preview can have `ok: true`. |
 | 3 | Incorrect usage | Compare required arguments with `skelefoo --help`, not `skelefoo help init`. |
 
@@ -102,6 +102,34 @@ If a temporary path is rejected because an ancestor is a symbolic link, check `p
 
 For a usage error such as a missing required option, correct the command before retrying.
 Use `skelefoo --help` for global help or `skelefoo help init` for project help.
+
+### Check for updates (source builds)
+
+Not included in v0.2.0. With a build that lists `update` in help, run:
+
+```sh
+skelefoo help update
+skelefoo update --check
+skelefoo update --check --format json
+```
+
+SkeleFoo is offline by default. Only an explicit check on a versioned build queries
+public GitHub release metadata. No release assets are downloaded, authenticated or installed.
+Help and invalid requests never query GitHub. Bare `update` is a usage error (exit 3).
+
+Read `result.status` in JSON v1. All four outcomes exit 0:
+
+- `not_comparable`: a local `dev` build skipped the network.
+- `up_to_date`: the installed version matches the highest stable release.
+- `ahead`: the installed version is newer than the highest stable release.
+- `update_available`: a newer stable release lists the exact uploaded archive for
+  your platform. Its name is in `asset_name`.
+
+Results include `current_version` and `channel` (`stable`). Completed remote checks
+also include `latest_version` and `release_url`. A timeout, rate limit, missing or
+ambiguous upgrade archive or other failed query returns `update.check-failed`
+(exit 1), **not** an up-to-date result. Check connectivity or the release listing
+before trying again.
 
 ### Read engineering guides offline
 

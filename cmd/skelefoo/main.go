@@ -73,6 +73,7 @@ var discovery = struct {
 			},
 		},
 		listInfo, showInfo,
+		updateInfo,
 		initInfo,
 	},
 	Options: []optionInfo{
@@ -80,12 +81,12 @@ var discovery = struct {
 		{formatFlag, "Select human (default) or json output; specify once."},
 	},
 	Formats:     []string{humanFormat, jsonFormat},
-	Constraints: "No command needs an existing project or network. Only init without --dry-run can write project files; --help never writes. " + inspectionLimit,
+	Constraints: "No existing project required. Only update --check can contact GitHub. Only init without --dry-run can write project files; --help never writes. " + inspectionLimit,
 	ExitCodes: map[int]string{
-		0: "success", failureExit: "output write failure or local operation failure", conflictExit: "operation has conflicts",
+		0: "success", failureExit: "output write failure, local operation failure or update check failure", conflictExit: "operation has conflicts",
 		usageExit: "usage error (unknown command, invalid argument or invalid format)",
 	},
-	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed, initPreviewFailed, initGenerationFailed, initPartial},
+	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed, initPreviewFailed, initGenerationFailed, initPartial, updateFailed},
 }
 
 type diagnostic struct {
@@ -104,7 +105,7 @@ type envelope struct {
 func parse(args []string) (command, topic, source, target string, project initOptions, jsonMode, verbose bool, problem *diagnostic) {
 	var helpCount int
 	var jsonArgumentError *diagnostic
-	var seenFormat, seenSkillVerb, seenTarget, dryRun bool
+	var seenFormat, seenSkillVerb, seenTarget, dryRun, check bool
 	fail := func(id, format string, values ...any) {
 		if problem == nil {
 			problem = &diagnostic{id, fmt.Sprintf(format, values...)}
@@ -116,7 +117,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 		switch {
 		case arg == helpFlag:
 			helpCount++
-			if helpCount > 1 && (command == guidesGroup || command == listCommand || command == showCommand || command == skillsGroup || command == inspectCommand || command == installCommand || command == initCommand) {
+			if helpCount > 1 && (command == updateCommand || command == guidesGroup || command == listCommand || command == showCommand || command == skillsGroup || command == inspectCommand || command == installCommand || command == initCommand) {
 				fail(invalidArgument, "Specify --help only once.")
 			}
 		case arg == formatFlag:
@@ -149,6 +150,11 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			if message != "" {
 				fail(invalidArgument, "%s", message)
 			}
+		case command == updateCommand && arg == checkFlag:
+			if check {
+				fail(invalidArgument, "Specify --check only once.")
+			}
+			check = true
 		case command == installCommand && arg == dryRunFlag:
 			if dryRun {
 				fail(invalidArgument, "Specify --dry-run only once.")
@@ -190,7 +196,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			source = arg
 		case command == helpCommand:
 			switch {
-			case topic == "" && (arg == initCommand || arg == skillsGroup || arg == guidesGroup):
+			case topic == "" && (arg == updateCommand || arg == initCommand || arg == skillsGroup || arg == guidesGroup):
 				if problem == nil {
 					jsonArgumentError = &diagnostic{invalidArgument, fmt.Sprintf("Invalid argument: %q.", arg)}
 				}
@@ -204,7 +210,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 			}
 		case command != "":
 			fail(invalidArgument, "Invalid argument: %q.", arg)
-		case arg == skillsGroup || arg == initCommand || arg == guidesGroup:
+		case arg == updateCommand || arg == skillsGroup || arg == initCommand || arg == guidesGroup:
 			command = arg
 			if helpCount > 1 {
 				fail(invalidArgument, "Specify --help only once.")
@@ -260,6 +266,8 @@ func parse(args []string) (command, topic, source, target string, project initOp
 		}
 	}
 	switch {
+	case command == updateCommand && !check:
+		fail(invalidArgument, "Specify update --check to check for stable releases.")
 	case command == guidesGroup:
 		fail(invalidArgument, "Specify guides list or guides show.")
 	case command == showCommand && source == "":
@@ -281,6 +289,8 @@ func parse(args []string) (command, topic, source, target string, project initOp
 
 func commandTopic(command string) string {
 	switch command {
+	case updateCommand:
+		return updateCommand
 	case guidesGroup:
 		return guidesGroup
 	case listCommand:
@@ -306,7 +316,7 @@ func helpText(topic string) string {
 	var out strings.Builder
 	label := topic
 	if label == "" {
-		label = "Offline developer tools"
+		label = "Developer tools (offline by default)"
 	}
 	fmt.Fprintf(&out, "SkeleFoo %s  /  %s\n", version, label)
 	row := func(name, description string) {
@@ -326,13 +336,15 @@ func helpText(topic string) string {
 		out.WriteString("\nRead engineering guides\n")
 		row(listName, listInfo.Summary)
 		row(showName, showInfo.Summary)
+		out.WriteString("\nCheck for updates\n")
+		row(updateInfo.Usage, updateInfo.Summary)
 		out.WriteString("\nReference\n")
 		for _, entry := range discovery.Commands {
 			if entry.Usage == "" {
 				row(entry.Name, entry.Summary)
 			}
 		}
-		more = "  skelefoo help init\n  skelefoo help skills\n  skelefoo help guides\n  skelefoo help --format json\n"
+		more = "  skelefoo help init\n  skelefoo help skills\n  skelefoo help guides\n  skelefoo help update\n  skelefoo help --format json\n"
 	case initCommand:
 		out.WriteString("Preview or generate a standalone Go CLI.\n")
 		writeUsage(&out, initInfo.Usage, nameFlag)
@@ -351,6 +363,9 @@ Use macOS ARM64 and a local parent directory under
 your exclusive control. Even an empty destination
 may pass preview but fail generation.
 `)
+	case updateCommand:
+		fmt.Fprintf(&out, "  skelefoo %s\n%s\n", updateInfo.Usage, updateInfo.Summary)
+		out.WriteString("Development builds skip the network.\nNo files downloaded or installed.\n")
 	case guidesGroup, listName, showName:
 		if topic != showName {
 			fmt.Fprintf(&out, "  skelefoo %s\n%s\n", listInfo.Usage, listInfo.Summary)
@@ -389,9 +404,12 @@ Target is the installation root. No files written.
 		}
 	}
 	out.WriteString("\nOptions\n")
+	if topic == updateCommand {
+		row(checkFlag, updateInfo.Options[0].Description)
+	}
 	row(helpFlag, "Show help without writing.")
 	row(formatFlag, "human (default) or json. Specify once.")
-	if topic != guidesGroup && topic != listName && topic != showName {
+	if topic != updateCommand && topic != guidesGroup && topic != listName && topic != showName {
 		row(verboseFlag, "Human operations only; not with --help.")
 	}
 	if topic == "" {
@@ -436,9 +454,15 @@ func run(args []string) int {
 	var report skills.Report
 	var plan initResult
 	var guides guideResult
+	var update updateResult
 	exit := 0
 	if problem != nil {
 		exit = usageExit
+	} else if command == updateCommand {
+		update, problem = checkUpdate()
+		if problem != nil {
+			exit = failureExit
+		}
 	} else if command == initCommand {
 		plan, problem, exit = runInit(project)
 	} else if command == listCommand || command == showCommand {
@@ -461,6 +485,8 @@ func run(args []string) int {
 			switch command {
 			case helpCommand:
 				output.Result = discovery
+			case updateCommand:
+				output.Result = update
 			case versionCommand:
 				output.Result = map[string]string{"version": version}
 			case inspectCommand, installCommand:
@@ -480,6 +506,8 @@ func run(args []string) int {
 			_, err = fmt.Println(version)
 		case command == helpCommand:
 			_, err = fmt.Print(helpText(topic))
+		case command == updateCommand:
+			_, err = fmt.Print(update.text())
 		case command == listCommand || command == showCommand:
 			_, err = fmt.Print(guides.text())
 		case command == initCommand:

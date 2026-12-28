@@ -4,7 +4,7 @@
 
 SkeleFoo brings together engineering practices and developer tools for Skele projects. It covers both how we build software and how our products expose capabilities to people and agents.
 
-**[v0.2.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.2.0) is an experimental release for Apple silicon Macs.** The offline CLI can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
+**[v0.2.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.2.0) is an experimental release for Apple silicon Macs.** The CLI works offline by default. It can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
 
 [New in v0.2.0](docs/odd/FOO-REL-003.md): contextual help, clearer reports and six offline engineering guides.
 
@@ -51,6 +51,9 @@ Inspection does not certify safety. Actual installation is unavailable.
 ### Automation and troubleshooting
 
 Use `skelefoo help --format json` for discovery. See [JSON, exit codes and recovery](docs/user/README.md#automation-and-troubleshooting).
+
+Source builds also support [explicit update checks](docs/user/README.md#check-for-updates-source-builds).
+Only `update --check` on a versioned build contacts GitHub. It never downloads release assets or installs anything.
 
 ## Build and test from source
 
