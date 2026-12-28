@@ -52,7 +52,7 @@ Inspection does not certify safety. Actual installation is unavailable.
 
 Use `skelefoo help --format json` for discovery. See [JSON, exit codes and recovery](docs/user/README.md#automation-and-troubleshooting).
 
-Source builds also support [explicit update checks](docs/user/README.md#check-for-updates-source-builds).
+The [v0.3.0 candidate](docs/odd/FOO-REL-004.md) adds [explicit update checks](docs/user/README.md#check-for-updates).
 Only `update --check` on a versioned build contacts GitHub. It never downloads release assets or installs anything.
 
 ## Build and test from source

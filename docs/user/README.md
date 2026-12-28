@@ -103,9 +103,10 @@ If a temporary path is rejected because an ancestor is a symbolic link, check `p
 For a usage error such as a missing required option, correct the command before retrying.
 Use `skelefoo --help` for global help or `skelefoo help init` for project help.
 
-### Check for updates (source builds)
+### Check for updates
 
-Not included in v0.2.0. With a build that lists `update` in help, run:
+This requires the [v0.3.0 candidate](../odd/FOO-REL-004.md) or a source build.
+It is not available in v0.2.0. Run:
 
 ```sh
 skelefoo help update
