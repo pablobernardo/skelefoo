@@ -1,6 +1,6 @@
 # Use SkeleFoo
 
-These examples use [v0.3.0](../odd/FOO-REL-004.md). Run `skelefoo version` to check your binary.
+Unless marked as candidate features, these examples use [v0.3.0](../odd/FOO-REL-004.md). Run `skelefoo version` to check your binary.
 
 This guide uses the [installed CLI](../../README.md#installation) on an Apple silicon Mac.
 No Go toolchain is needed to generate files. To work on SkeleFoo itself, see [development](../developer/README.md).
@@ -86,6 +86,25 @@ The target is a **root**: the preview proposes `./my-skills/example-skill` but w
 
 Look under `result` for the destination and planned operations. No installation root is created.
 
+### Optional SkeleFoo guidance
+
+Read [skelefoo-guidance v0.1.0](../../skills/skelefoo-guidance/SKILL.md) directly or
+ask an agent to consult a specific guide for an unresolved engineering question.
+The skill, executable and Knowledge snapshot are versioned independently.
+The skill is not bundled or installed by the CLI. From a trusted checkout:
+
+```sh
+skelefoo skills inspect ./skills/skelefoo-guidance
+skelefoo skills install ./skills/skelefoo-guidance --target ./my-skills --dry-run
+```
+
+The target is illustrative. For manual installation, first confirm your agent
+supports this SKILL.md format and identify its documented skills directory.
+Review the file and preview with that directory as the target. Stop on conflicts.
+Copy the entire `skelefoo-guidance` directory there without replacing an existing
+copy. Follow the agent's reload instructions and verify discovery. Use only a
+verified CLI and check `skelefoo guides list` for available IDs.
+
 ## Automation and troubleshooting
 
 Human output is the default. Try `skelefoo help --format json` for discovery.
@@ -134,7 +153,7 @@ before trying again.
 
 ### Preview an update
 
-In the source CLI, choose `--dry-run` instead of `--check` to see whether a newer
+In the v0.4.0 candidate, choose `--dry-run` instead of `--check` to see whether a newer
 release could apply to this installation:
 
 ```sh
@@ -183,7 +202,7 @@ skelefoo guides list --format json
 skelefoo guides show cli-experience --format json
 ```
 
-Choose an exact ID from the list. Knowledge `0.2.0` includes `cli-experience`, `development-workflow`,
+Choose an exact ID from the list. The v0.4.0 candidate's Knowledge `0.2.0` includes `cli-experience`, `development-workflow`,
 `documentation`, `filesystem-layout`, `intelligent-tooling`, `release-channels`, `release-engineering`
 and `verification-and-evidence`. The published `0.1.0` snapshot contains the first six.
 
