@@ -11,5 +11,6 @@
 
 The [philosophy](philosophy.md) explains the design goals.
 See the [development workflow](engineering/development-workflow.md) for the proposed pilot.
+Use the proposed [verification and evidence guide](engineering/verification-and-evidence.md) to choose checks and decide which results to reuse.
 [Tooling patterns](engineering/intelligent-tooling.md), [filesystem layout](engineering/filesystem-layout.md)
 and [release channels](engineering/release-channels.md) describe proposals, not a list of installed features.
