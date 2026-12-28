@@ -1,6 +1,6 @@
 # Use SkeleFoo
 
-These examples use [v0.4.0](../odd/FOO-REL-005.md) unless marked as source-build only. Run `skelefoo version` to check your binary.
+These examples use [v0.5.0](../odd/FOO-REL-006.md). Run `skelefoo version` to check your binary.
 
 This guide uses the [installed CLI](../../README.md#installation) on an Apple silicon Mac.
 No Go toolchain is needed to generate files. To work on SkeleFoo itself, see [development](../developer/README.md).
@@ -10,7 +10,7 @@ The examples use relative paths from that directory. Stop if a command fails une
 
 ## Inventory an existing project
 
-**Source builds only; not in v0.4.0.** From a project directory, run `skelefoo audit .`,
+**Since v0.5.0.** From a project directory, run `skelefoo audit .`,
 or give the path to another local project:
 
 ```sh
@@ -250,8 +250,8 @@ skelefoo guides list --format json
 skelefoo guides show cli-experience --format json
 ```
 
-Choose an exact ID from the list. The published v0.4.0 includes Knowledge `0.2.0`.
-The [v0.5.0 candidate](../odd/FOO-REL-006.md) includes Knowledge `0.3.0` with `cli-experience`, `development-workflow`,
+Choose an exact ID from the list. SkeleFoo v0.4.0 includes Knowledge `0.2.0`.
+SkeleFoo v0.5.0 includes Knowledge `0.3.0` with `cli-experience`, `development-workflow`,
 `documentation`, `filesystem-layout`, `intelligent-tooling`, `release-channels`, `release-engineering`
 and `verification-and-evidence`. Compared with `0.2.0`, only the text of `verification-and-evidence`
 changed. The earlier `0.1.0` snapshot contains the first six.
@@ -279,7 +279,7 @@ Both forms show the same human help without running the operation:
 | Task | Topic | Flag |
 | --- | --- | --- |
 | Start a Go CLI | `skelefoo help init` | `skelefoo init --help` |
-| Inventory a project (source builds only) | `skelefoo help audit` | `skelefoo audit --help` |
+| Inventory a project | `skelefoo help audit` | `skelefoo audit --help` |
 | Explore guides | `skelefoo help guides` | `skelefoo guides --help` |
 | List guides | `skelefoo help guides list` | `skelefoo guides list --help` |
 | Read a guide | `skelefoo help guides show` | `skelefoo guides show --help` |
