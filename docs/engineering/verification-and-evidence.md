@@ -4,7 +4,7 @@ Status: Proposed
 
 Start with the result the user depends on. What should change, what should stay the same, and what observation would reveal a failure?
 
-Use these recommendations to choose checks within the project's existing controls. The [development workflow](development-workflow.md) covers when to run them.
+Use these optional recommendations to choose checks within the project's existing controls. The [development workflow](development-workflow.md) covers when to run them.
 
 ## Choose a check
 
@@ -28,6 +28,16 @@ Prefer a deterministic check when the expected result is known. For a wording ch
 - **Differential checks:** run the baseline and candidate with equivalent inputs and starting state. Identify intended differences in advance. Agreement on those inputs can hide a defect shared by both versions.
 - **Properties and combinations:** state a rule that holds across inputs, then vary interacting conditions. If a preview promises no writes, try both empty and occupied destinations through direct paths and aliases. Check for writes during execution if a final snapshot could miss temporary changes.
 
+## Materialize the intended candidate
+
+Identify the source by commit and tree, or record the base and exact snapshot for uncommitted work.
+In Git, distinguish the selected worktree, its index and the committed tree. Include authorized new
+files explicitly. Check the resulting paths, contents, executable bits and links against the selection.
+
+Start from that selection rather than copying the whole checkout. Leave unrelated local dependencies,
+`node_modules`, virtual environments and caches behind. Prepare required dependencies as the project
+documents. If the check depends on Git metadata or platform-specific links, use a copy that preserves them.
+
 ## Isolate local verification
 
 Choose isolation according to what the check can affect. Prefer facilities the project already uses.
@@ -36,7 +46,51 @@ Choose isolation according to what the check can affect. Prefer facilities the p
 - **Filesystem:** if a tool could write outside its working area, restrict writable paths to disposable locations and protect the checkout and personal files. Check for unexpected writes or denied access.
 - **Specialized:** use a suitable VM, native host or device when the property depends on platform behavior or hardware.
 
-Account for concurrent resource use, make network and service access explicit, and clean up only resources owned by the run.
+Keep code, fixtures, logs and temporary output separate. Leave empty test destinations empty:
+even a verifier's own report can change the result. Check explicit output paths and shell redirections;
+an absolute path can bypass the temporary directory. Make network and service access explicit.
+
+## Preserve test conditions
+
+The verification procedure must preserve the conditions it is intended to verify.
+
+For a directory that allows traversal but not listing, take a baseline on a disposable fixture,
+apply the restriction and run the actual program with the intended privileges. Observe the result
+before restoring access in a cleanup step. Then compare contents. If permissions themselves matter,
+record them before restoration. Do not relax restrictions just to let the verifier inspect the fixture.
+
+Distinguish a wrong result under the intended conditions from a verifier error (such as trying to
+list that directory before launch). If the host cannot enforce the restriction, report the case
+as unevaluated. Neither setup failure establishes a product defect or a pass.
+
+## Preserve evidence beyond the run
+
+Evidence required after verification must outlive the verification environment.
+
+Decide what a later reader will need before starting. A routine check may need only a note in the
+change record. For a disputed CLI result, retain the relevant cases, argument arrays (including empty
+strings), exit codes, separate output streams and observations of protected state.
+
+1. Choose an authorized private destination outside the candidate and temporary environment.
+   For example, use `~/.skele/evidence/<product>/<work-item>/<run-id>/` or an existing equivalent.
+   Use a unique run ID across worktrees and concurrent runs. Check that the destination will survive teardown.
+2. Identify the candidate and tested artifact separately (for example, by tree and binary digest).
+   Record the date, verifier, platform, relevant tool versions, inputs
+   and procedure. Include results, skips and limits. Reuse existing reports; exclude secrets and personal
+   data before export. Restrict access to intended readers using platform permissions.
+3. Export only what supports the claim. Before the verifier exits, reopen the destination copy and
+   check its identity, readability and completeness (for example, all expected case IDs). For transferred
+   artifacts or multi-file reports, consider checking SHA-256 digests against a source manifest.
+   Matching digests establish byte integrity, not authorship.
+4. Record a private reference in the existing work record. Report any missing evidence separately
+   from the functional verdict. Clean up only resources owned by this run. Retain evidence while it
+   supports a decision, investigation or maintenance need, then follow the project's disposal policy.
+
+**Example independent verification request:**
+
+> Check the specified candidate against the acceptance examples using the built executable.
+> Preserve the fixture restrictions. Export the case results to the agreed private destination,
+> reopen them there before exit and report the reference, functional result and any gaps.
 
 ## Reuse evidence
 
@@ -44,7 +98,9 @@ Keep enough context in the existing change record to tell what a result covers. 
 
 > The executable extracted from the candidate archive passed direct launch on macOS. Launch through an alias and native Linux execution remain untested.
 
-Identify the source candidate by its commit or exact workspace snapshot, including relevant untracked files. Identify the tested artifact separately, for example by its digest. Matching bytes do not establish equivalent behavior across environments. Passing the same examples does not establish identical bytes.
+A repeated verification produces new evidence. It does not recover the original evidence.
+
+Give a repeat its own record and reference the earlier run where available. Matching bytes do not establish equivalent behavior across environments. Passing the same examples does not establish identical bytes.
 
 Reuse a result only while the candidate, inputs, conditions and claim it covers remain valid. Repeat affected checks after changes. If only the archive layout changes, recheck extraction and launch from the package even if the executable is unchanged.
 
@@ -52,4 +108,4 @@ Reuse a result only while the candidate, inputs, conditions and claim it covers 
 
 Compare local and CI checks by platform, tool versions, fixtures and cases actually run. The same command can skip different cases. Use each environment to cover gaps in the other and report missing prerequisites as unevaluated.
 
-A measured property does not settle every question. A caption can fit and still be hard to read. State what needs human judgment. Evidence does not replace required review or authorize delivery; see [governance](../../GOVERNANCE.md).
+A measured property does not settle every question. A caption can fit and still be hard to read. State what needs human judgment. Neither a functional pass nor confirmed evidence export replaces required technical review or authorizes delivery; see [governance](../../GOVERNANCE.md).
