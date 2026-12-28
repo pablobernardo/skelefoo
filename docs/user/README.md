@@ -1,6 +1,6 @@
 # Use SkeleFoo
 
-These examples use [v0.2.0](../odd/FOO-REL-003.md). Run `skelefoo version` to check your binary.
+These examples use [v0.3.0](../odd/FOO-REL-004.md). Run `skelefoo version` to check your binary.
 
 This guide uses the [installed CLI](../../README.md#installation) on an Apple silicon Mac.
 No Go toolchain is needed to generate files. To work on SkeleFoo itself, see [development](../developer/README.md).
@@ -105,8 +105,7 @@ Use `skelefoo --help` for global help or `skelefoo help init` for project help.
 
 ### Check for updates
 
-This requires the [v0.3.0 candidate](../odd/FOO-REL-004.md) or a source build.
-It is not available in v0.2.0. Run:
+Available since v0.3.0. Run:
 
 ```sh
 skelefoo help update

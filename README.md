@@ -4,9 +4,9 @@
 
 SkeleFoo brings together engineering practices and developer tools for Skele projects. It covers both how we build software and how our products expose capabilities to people and agents.
 
-**[v0.2.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.2.0) is an experimental release for Apple silicon Macs.** The CLI works offline by default. It can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
+**[v0.3.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.3.0) is an experimental release for Apple silicon Macs.** The CLI works offline by default. It can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
 
-[New in v0.2.0](docs/odd/FOO-REL-003.md): contextual help, clearer reports and six offline engineering guides.
+[New in v0.3.0](docs/odd/FOO-REL-004.md): explicit update checks with `skelefoo update --check`.
 
 ## Try the CLI
 
@@ -17,12 +17,12 @@ skelefoo version
 skelefoo --help
 ```
 
-Expect `v0.2.0` and a list of commands. Try `skelefoo help init`, `skelefoo skills --help` or `skelefoo guides list`.
+Expect `v0.3.0` and a list of commands. Try `skelefoo help init`, `skelefoo skills --help` or `skelefoo guides list`.
 Start with a [project preview](#preview-or-generate-a-new-go-cli) or [inspect a skill](#inspect-a-local-skill).
 
 ### Installation
 
-Get the Darwin ARM64 archive and `SHA256SUMS` from the [v0.2.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.2.0).
+Get the Darwin ARM64 archive and `SHA256SUMS` from the [v0.3.0 release](https://github.com/pablobernardo/skelefoo/releases/tag/v0.3.0).
 In a fresh private directory, check the archive against the trusted release checksum and inspect its contents before extracting it.
 Keep `skelefoo`, `LICENSE`, `LICENSE-TEMPLATES` and `THIRD_PARTY_NOTICES` together in a new directory.
 Stop on discrepancies or a macOS security warning. This build is not notarized.
@@ -52,7 +52,7 @@ Inspection does not certify safety. Actual installation is unavailable.
 
 Use `skelefoo help --format json` for discovery. See [JSON, exit codes and recovery](docs/user/README.md#automation-and-troubleshooting).
 
-The [v0.3.0 candidate](docs/odd/FOO-REL-004.md) adds [explicit update checks](docs/user/README.md#check-for-updates).
+See [update statuses and errors](docs/user/README.md#check-for-updates).
 Only `update --check` on a versioned build contacts GitHub. It never downloads release assets or installs anything.
 
 ## Build and test from source
@@ -66,7 +66,7 @@ Follow the [developer guide](docs/developer/README.md) for the offline build, te
 - Estimate review effort before changes become difficult to split.
 - Install reusable skills from Skele and third-party repositories without requiring Node.js or npx for the installer itself.
 
-Writing skills and validating standards are future work. There are no `audit` or `adopt` commands in v0.2.0. Any future network operations, such as retrieving a remote skill, must be explicit. Consumer applications remain independent of SkeleFoo at build and runtime.
+Writing skills and validating standards are future work. There are no `audit` or `adopt` commands in v0.3.0. Any future network operations, such as retrieving a remote skill, must be explicit. Consumer applications remain independent of SkeleFoo at build and runtime.
 
 ## Start here
 
