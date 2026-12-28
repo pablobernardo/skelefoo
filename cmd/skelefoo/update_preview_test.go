@@ -27,6 +27,7 @@ func TestUpdatePreviewCLI(t *testing.T) {
 		version, scenario, status   string
 	}{
 		{"managed", "managed", "", "v0.3.0", "preview", "update_available"},
+		{"managed alias", "managed", "", "v0.3.0", "preview", "update_available"},
 		{"current", "managed", "", "v0.3.0", "current", "up_to_date"},
 		{"ahead", "managed", "", "v0.3.0", "ahead", "ahead"},
 		{"portable", "portable", "unmanaged_installation", "v0.3.0", "preview", "update_available"},
@@ -99,6 +100,9 @@ func TestUpdatePreviewPATH(t *testing.T) {
 	binDir := filepath.Dir(entry)
 	alias := filepath.Join(home, "bin-alias")
 	requireFixture(t, os.Symlink(binDir, alias))
+	aliasEntry := filepath.Join(alias, "skelefoo")
+	otherName := "skelefoo-other"
+	requireFixture(t, os.Symlink(portable, filepath.Join(binDir, otherName)))
 	shadow := filepath.Join(home, "shadow-bin")
 	requireFixture(t, os.Mkdir(shadow, 0o755))
 	requireFixture(t, os.Symlink(portable, filepath.Join(shadow, "skelefoo")))
@@ -112,6 +116,12 @@ func TestUpdatePreviewPATH(t *testing.T) {
 		{"relative bin on PATH", portable, "skelefoo", home, home, ".local/bin:/usr/bin", "inconsistent", "", "unexpected_active_link"},
 		{"current bin on PATH", portable, "skelefoo", home, binDir, ".:/usr/bin", "inconsistent", "", "unexpected_active_link"},
 		{"aliased bin on PATH", portable, "skelefoo", home, home, alias, "inconsistent", "", "unexpected_active_link"},
+		{"explicit absolute alias", portable, aliasEntry, home, home, home, "inconsistent", "", "unexpected_active_link"},
+		{"explicit relative alias", portable, filepath.Join("bin-alias", "skelefoo"), home, home, home, "inconsistent", "", "unexpected_active_link"},
+		{"explicit canonical entry", unrelated, entry, home, home, home, "inconsistent", "", "unexpected_active_link"},
+		{"explicit alias with wrong basename", portable, filepath.Join(alias, otherName), home, home, home, "portable", "", ""},
+		{"explicit alias with unrelated executable", unrelated, aliasEntry, home, home, home, "portable", "", ""},
+		{"explicit same target in unrelated bin", portable, filepath.Join(shadow, "skelefoo"), home, home, home, "portable", "", ""},
 		{"same target in unrelated bin", portable, "skelefoo", home, home, shadow, "portable", "", ""},
 		{"unrelated executable", unrelated, "skelefoo", home, home, binDir, "portable", "", ""},
 		{"unrelated with relative PATH", unrelated, "skelefoo", home, home, ".local/bin:/usr/bin", "portable", "", ""},
@@ -266,6 +276,11 @@ func previewFixture(t *testing.T, binary []byte, layout string) (home, launch st
 		requireFixture(t, os.Symlink("missing", filepath.Join(versions, "v0.4.0")))
 	}
 	requireFixture(t, os.Symlink(target, entry))
+	if layout == "managed alias" {
+		alias := filepath.Join(home, "bin-alias")
+		requireFixture(t, os.Symlink(filepath.Dir(entry), alias))
+		launch = filepath.Join(alias, "skelefoo")
+	}
 	return home, launch
 }
 

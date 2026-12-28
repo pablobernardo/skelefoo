@@ -22,8 +22,9 @@ func inspectInstallation(current, destination string) (state, activeVersion, blo
 	if filepath.IsAbs(home) && home == filepath.Clean(home) {
 		entry := filepath.Join(home, ".local/bin/skelefoo")
 		root := filepath.Join(home, ".skele/foo")
-		if exe == entry || strings.HasPrefix(exe, root+"/") || invokedFromEntry(exe, entry) {
-			return inspectVersioned(home, exe, entry, root, current, destination)
+		var verifiedAlias bool
+		if exe == entry || strings.HasPrefix(exe, root+"/") || invokedFromEntry(exe, entry, &verifiedAlias) {
+			return inspectVersioned(home, exe, entry, root, current, destination, verifiedAlias)
 		}
 	}
 	if hasHomebrewReceipt(exe) || hasHomebrewBinLink(exe) {
@@ -32,27 +33,31 @@ func inspectInstallation(current, destination string) (state, activeVersion, blo
 	return "portable", "", ""
 }
 
-func invokedFromEntry(exe, entry string) bool {
-	name := os.Args[0]
-	if strings.ContainsRune(name, filepath.Separator) {
-		invoked, err := filepath.Abs(name)
-		return err == nil && invoked == entry
+func invokedFromEntry(exe, entry string, verifiedAlias *bool) bool {
+	invocation := os.Args[0]
+	explicit := strings.ContainsRune(invocation, filepath.Separator)
+	if !explicit {
+		if invocation != filepath.Base(entry) {
+			return false
+		}
+		found, err := exec.LookPath(invocation)
+		// Use ErrDot's path only for identity checks, never for execution.
+		if found == "" || (err != nil && !errors.Is(err, exec.ErrDot)) {
+			return false
+		}
+		invocation = found
 	}
-	if name != filepath.Base(entry) {
+	invoked, err := filepath.Abs(invocation)
+	if err != nil || filepath.Base(invoked) != filepath.Base(entry) {
 		return false
 	}
-	found, err := exec.LookPath(name)
-	// Use ErrDot's path only for identity checks, never for execution.
-	if found == "" || (err != nil && !errors.Is(err, exec.ErrDot)) {
-		return false
-	}
-	invoked, err := filepath.Abs(found)
-	if err != nil || filepath.Base(invoked) != name {
-		return false
+	if explicit && invoked == entry {
+		return true
 	}
 	if invoked != entry {
-		// An aliased bin directory must be the same directory, not just contain a link to the same executable.
-		selectedDir, err := os.Stat(filepath.Dir(invoked))
+		// Check the physical parent without cleaning away any link-relative components.
+		dir, _ := filepath.Split(invocation)
+		selectedDir, err := os.Stat(dir + ".")
 		if err != nil || !selectedDir.IsDir() {
 			return false
 		}
@@ -61,16 +66,18 @@ func invokedFromEntry(exe, entry string) bool {
 			return false
 		}
 	}
-	// PATH describes a candidate, not necessarily the file that was launched.
-	selected, err := os.Stat(invoked)
+	// The invocation names a candidate, not necessarily the file that was launched.
+	selected, err := os.Stat(invocation)
 	if err != nil {
 		return false
 	}
 	running, err := os.Stat(exe)
-	return err == nil && os.SameFile(selected, running)
+	sameFile := err == nil && os.SameFile(selected, running)
+	*verifiedAlias = invoked != entry && sameFile
+	return sameFile
 }
 
-func inspectVersioned(home, exe, entry, root, current, destination string) (state, activeVersion, blocker string) {
+func inspectVersioned(home, exe, entry, root, current, destination string, verifiedAlias bool) (state, activeVersion, blocker string) {
 	homeFD, err := openAbsoluteDir(home)
 	if err != nil {
 		return "inconsistent", "", "layout_unverified"
@@ -122,7 +129,7 @@ func inspectVersioned(home, exe, entry, root, current, destination string) (stat
 			return "inconsistent", "", "layout_unverified"
 		}
 	}
-	if tag != current || exe != entry && exe != link {
+	if tag != current || exe != entry && exe != link && !verifiedAlias {
 		return "inconsistent", tag, "active_version_mismatch"
 	}
 	if destination != "" {
