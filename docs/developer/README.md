@@ -4,8 +4,10 @@ To run the released CLI without building it, follow the [user guide](../user/REA
 
 ## Prepare the checkout
 
-From the repository root, use Go 1.24 or later. Check [go.mod](../../go.mod) for pinned versions.
-The offline commands below require the YAML and `golang.org/x/sys` modules in your Go module cache.
+From the repository root, use Go 1.27.5 or later. Check [go.mod](../../go.mod) for pinned versions.
+This requirement applies to SkeleFoo, not the standalone Go 1.22 starter.
+The offline commands below require YAML, `golang.org/x/sys`, `github.com/pablobernardo/skeleupdate`
+and `golang.org/x/mod` in your Go module cache.
 If they are missing, populate the cache through your usual trusted Go module source before continuing.
 Do not change the pinned versions to work around an offline cache miss.
 
@@ -30,6 +32,17 @@ GOTOOLCHAIN=local GOPROXY=off go test ./...
 Expect passing packages for the CLI, project initialization and skills.
 For manual checks, run the [user examples](../user/README.md) in a fresh private workspace
 using the absolute path to your build. A passing preview on another platform does not demonstrate macOS ARM64 generation.
+
+## Check release discovery
+
+`./skelefoo update --check` returns `not_comparable` locally for the default `dev` build.
+Only a valid explicit check on a versioned build can contact GitHub. The tests use a
+synthetic HTTP transport in isolated child processes, not the live API.
+
+[update.go](../../cmd/skelefoo/update.go) supplies the repository and the exact
+`skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. SkeleUpdate v0.1.0 owns stable
+release selection, pagination and the ten-second deadline. Keep the published
+module pinned; do not use local replacements.
 
 ## Trace a command
 
