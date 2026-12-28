@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 const updateHelp = `SkeleFoo dev  /  update
@@ -48,6 +49,10 @@ func (rt *releaseTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	state := "uploaded"
 	switch rt.scenario {
 	case "timeout":
+		deadline, ok := req.Context().Deadline()
+		if remaining := time.Until(deadline); !ok || remaining <= 0 || remaining > 10*time.Second {
+			return nil, fmt.Errorf("expected a live deadline within ten seconds, got %v", deadline)
+		}
 		return nil, context.DeadlineExceeded
 	case "missing":
 		state = "new"
@@ -56,7 +61,11 @@ func (rt *releaseTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	case "failure":
 		status = 500
 	}
-	body := fmt.Sprintf(`[{"id":1,"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[{"name":%q,"state":%q}]},{"id":2,"tag_name":"v1.0.0-rc.1","draft":false,"prerelease":true,"assets":[]}]`, testAsset(), state)
+	const prerelease = `{"id":2,"tag_name":"v1.0.0-rc.1","draft":false,"prerelease":true,"assets":[]}`
+	body := "[" + prerelease + "]"
+	if rt.scenario != "prereleases" {
+		body = fmt.Sprintf(`[{"id":1,"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[{"name":%q,"state":%q}]},%s]`, testAsset(), state, prerelease)
+	}
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
 }
 
@@ -101,10 +110,11 @@ func TestUpdateCLI(t *testing.T) {
 		})
 	}
 	for scenario, message := range map[string]string{
-		"timeout": "GitHub release check timed out.",
-		"missing": "No uploaded archive for this platform on the latest stable release.",
-		"limited": "GitHub rate limit reached. Try again later.",
-		"failure": "Could not check stable releases on GitHub.",
+		"timeout":     "GitHub release check timed out.",
+		"prereleases": "No stable release found on GitHub.",
+		"missing":     "No uploaded archive for this platform on the latest stable release.",
+		"limited":     "GitHub rate limit reached. Try again later.",
+		"failure":     "Could not check stable releases on GitHub.",
 	} {
 		t.Run(scenario, func(t *testing.T) {
 			probeUpdate(t, "v0.1.0", scenario, "update --check", 1, "", "Error: "+message+"\nNext: skelefoo help update\n")
