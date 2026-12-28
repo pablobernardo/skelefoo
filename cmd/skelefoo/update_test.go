@@ -2,25 +2,27 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/pablobernardo/skeleupdate"
 )
 
 const updateHelp = `SkeleFoo dev  /  update
   skelefoo update --check
-Query stable releases on GitHub.
-Development builds skip the network.
+  skelefoo update --dry-run
+Check stable releases on GitHub or preview an update.
+Choose one mode. Development builds skip the network.
 No files downloaded or installed.
 
 Options
   --check         Check only; never download or install.
+  --dry-run       Preview applicability and planned actions; never write files.
   --help          Show help without writing.
   --format        human (default) or json. Specify once.
 
@@ -34,55 +36,57 @@ func testAsset() string {
 	return "skelefoo_v0.2.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
 }
 
-// Isolate the CLI's exit, streams and process-wide HTTP transport in a child.
-type releaseTransport struct {
-	scenario string
-	calls    int
-}
-
-func (rt *releaseTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	rt.calls++
-	if req.Method != "GET" || req.URL.String() != "https://api.github.com/repos/pablobernardo/skelefoo/releases?per_page=100&page=1" {
-		return nil, fmt.Errorf("unexpected request: %s", req.URL)
-	}
-	status := 200
-	state := "uploaded"
-	switch rt.scenario {
-	case "timeout":
-		deadline, ok := req.Context().Deadline()
-		if remaining := time.Until(deadline); !ok || remaining <= 0 || remaining > 10*time.Second {
-			return nil, fmt.Errorf("expected a live deadline within ten seconds, got %v", deadline)
-		}
-		return nil, context.DeadlineExceeded
-	case "missing":
-		state = "new"
-	case "limited":
-		status = 429
-	case "failure":
-		status = 500
-	}
-	const prerelease = `{"id":2,"tag_name":"v1.0.0-rc.1","draft":false,"prerelease":true,"assets":[]}`
-	body := "[" + prerelease + "]"
-	if rt.scenario != "prereleases" {
-		body = fmt.Sprintf(`[{"id":1,"tag_name":"v0.2.0","draft":false,"prerelease":false,"assets":[{"name":%q,"state":%q}]},%s]`, testAsset(), state, prerelease)
-	}
-	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
-}
-
+// Exercise the CLI streams and exit codes in a child with a stub for Check.
 func TestUpdateProcess(t *testing.T) {
 	if len(os.Args) < 6 || os.Args[2] != "--" {
 		return
 	}
 	version = os.Args[3]
-	rt := &releaseTransport{scenario: os.Args[4]}
-	http.DefaultTransport = rt
-	code := run(os.Args[5:])
+	scenario := os.Args[4]
+	calls, badConfig := 0, false
+	check := func(_ context.Context, cfg skeleupdate.Config) (skeleupdate.Result, error) {
+		calls++
+		tag := "v0.2.0"
+		switch scenario {
+		case "preview":
+			tag = "v0.4.0"
+		case "current":
+			tag = "v0.3.0"
+		}
+		wantAsset := fmt.Sprintf("skelefoo_%s_%s_%s.tar.gz", tag, runtime.GOOS, runtime.GOARCH)
+		if cfg.Owner != "pablobernardo" || cfg.Repository != "skelefoo" || cfg.CurrentVersion != os.Args[3] ||
+			cfg.AssetName == nil || cfg.AssetName(tag) != wantAsset {
+			badConfig = true
+			return skeleupdate.Result{}, skeleupdate.ErrInvalidConfig
+		}
+		result := skeleupdate.Result{CurrentVersion: cfg.CurrentVersion, LatestVersion: tag}
+		switch scenario {
+		case "upgrade", "preview":
+			result.Status, result.AssetName = skeleupdate.UpdateAvailable, wantAsset
+		case "equal", "current":
+			result.Status = skeleupdate.UpToDate
+		case "ahead":
+			result.Status = skeleupdate.Ahead
+		case "timeout":
+			return skeleupdate.Result{}, context.DeadlineExceeded
+		case "prereleases":
+			return skeleupdate.Result{}, skeleupdate.ErrNoStableRelease
+		case "missing":
+			return skeleupdate.Result{}, skeleupdate.ErrAssetNotFound
+		case "limited":
+			return skeleupdate.Result{}, skeleupdate.ErrRateLimited
+		case "failure":
+			return skeleupdate.Result{}, errors.New("release check failed")
+		}
+		return result, nil
+	}
+	code := run(os.Args[5:], check)
 	want := 1
-	if rt.scenario == "offline" {
+	if scenario == "offline" {
 		want = 0
 	}
-	if rt.calls != want {
-		fmt.Fprintf(os.Stderr, "requests: %d, want %d", rt.calls, want)
+	if calls != want || badConfig {
+		fmt.Fprintf(os.Stderr, "Check calls: %d, want %d (invalid configuration: %t)", calls, want, badConfig)
 		os.Exit(99)
 	}
 	os.Exit(code)
@@ -142,19 +146,25 @@ func probeUpdate(t *testing.T, ver, scenario, args string, code int, out, errOut
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(bin, append([]string{"-test.run=^TestUpdateProcess$", "--", ver, scenario}, strings.Fields(args)...)...)
-	cmd.Dir = t.TempDir()
-	cmd.Env = []string{"HOME=" + cmd.Dir, "TMPDIR=" + cmd.Dir}
-	exit, stdout, stderr := invokeCLI(t, cmd, false)
-	if exit != code || stderr != errOut {
-		t.Errorf("%s: exit=%d stderr=%q", args, exit, stderr)
-	}
-	if strings.HasPrefix(out, "{") {
-		assertJSON(t, stdout, out)
-	} else if stdout != out {
-		t.Errorf("%s: stdout=%q want %q", args, stdout, out)
-	}
-	if entries, err := os.ReadDir(cmd.Dir); err != nil || len(entries) != 0 {
+	home := t.TempDir()
+	probeUpdateAt(t, home, bin, ver, scenario, args, code, out, errOut)
+	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
 		t.Errorf("%s: unexpected writes %v (%v)", args, entries, err)
+	}
+}
+
+func probeUpdateAt(t *testing.T, home, binary, ver, scenario, args string, wantExit int, wantStdout, wantStderr string) {
+	t.Helper()
+	cmd := exec.Command(binary, append([]string{"-test.run=^TestUpdateProcess$", "--", ver, scenario}, strings.Fields(args)...)...)
+	cmd.Dir = home
+	cmd.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "TMPDIR=" + home}
+	exit, stdout, stderr := invokeCLI(t, cmd, false)
+	if exit != wantExit || stderr != wantStderr {
+		t.Errorf("%s: exit=%d, stderr=%q; want %d, %q", args, exit, stderr, wantExit, wantStderr)
+	}
+	if strings.HasPrefix(wantStdout, "{") {
+		assertJSON(t, stdout, wantStdout)
+	} else if stdout != wantStdout {
+		t.Errorf("%s: stdout=%q; want %q", args, stdout, wantStdout)
 	}
 }

@@ -34,6 +34,7 @@ Read engineering guides
 
 Check for updates
   update --check  Query stable releases on GitHub.
+  update --dry-run  Preview a possible update without changes.
 
 Reference
   help            Show available commands and usage.
@@ -134,7 +135,7 @@ const jsonHelp = `{
       ]},
       {"name":"guides list","summary":"List guides and editorial status.","usage":"guides list"},
       {"name":"guides show","summary":"Read one guide as Markdown.","usage":"guides show <guide>"},
-      {"name":"update","summary":"Query stable releases on GitHub.","usage":"update --check","options":[{"name":"--check","description":"Check only; never download or install."}]},
+      {"name":"update","summary":"Check stable releases on GitHub or preview an update.","usage":"update (--check | --dry-run)","options":[{"name":"--check","description":"Check only; never download or install."},{"name":"--dry-run","description":"Preview applicability and planned actions; never write files."}]},
       {"name":"init","summary":"Generate a standalone Go CLI project at a new path under a local parent under exclusive control (macOS ARM64 only).","usage":"init <destination> --profile go-cli --name <name> --id <id> --module <path> [--dry-run]","options":[
         {"name":"--profile","description":"Project profile; go-cli is required."}, {"name":"--name","description":"Project display name; required."},
         {"name":"--id","description":"Product ID; required."}, {"name":"--module","description":"Go module path; required."},
@@ -146,7 +147,7 @@ const jsonHelp = `{
       {"name":"--format","description":"Select human (default) or json output; specify once."}
     ],
     "formats":["human","json"],
-    "constraints":"No existing project required. Only update --check can contact GitHub. Only init without --dry-run can write project files; --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.",
+    "constraints":"No existing project required. Only an explicit update mode on a versioned build can contact GitHub. Only init without --dry-run can write project files; --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.",
     "exit_codes":{"0":"success","1":"output write failure, local operation failure or update check failure","2":"operation has conflicts","3":"usage error (unknown command, invalid argument or invalid format)"},
     "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed","init.generation-failed","init.partial","update.check-failed"]
   }

@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/pablobernardo/skelefoo/internal/skills"
+	"github.com/pablobernardo/skeleupdate"
 )
 
 // Release builds set this with -ldflags "-X main.version=...".
@@ -81,7 +82,7 @@ var discovery = struct {
 		{formatFlag, "Select human (default) or json output; specify once."},
 	},
 	Formats:     []string{humanFormat, jsonFormat},
-	Constraints: "No existing project required. Only update --check can contact GitHub. Only init without --dry-run can write project files; --help never writes. " + inspectionLimit,
+	Constraints: "No existing project required. Only an explicit update mode on a versioned build can contact GitHub. Only init without --dry-run can write project files; --help never writes. " + inspectionLimit,
 	ExitCodes: map[int]string{
 		0: "success", failureExit: "output write failure, local operation failure or update check failure", conflictExit: "operation has conflicts",
 		usageExit: "usage error (unknown command, invalid argument or invalid format)",
@@ -102,7 +103,7 @@ type envelope struct {
 	Error      *diagnostic `json:"error,omitempty"`
 }
 
-func parse(args []string) (command, topic, source, target string, project initOptions, jsonMode, verbose bool, problem *diagnostic) {
+func parse(args []string) (command, topic, source, target string, project initOptions, jsonMode, verbose, updatePreview bool, problem *diagnostic) {
 	var helpCount int
 	var jsonArgumentError *diagnostic
 	var seenFormat, seenSkillVerb, seenTarget, dryRun, check bool
@@ -153,8 +154,17 @@ func parse(args []string) (command, topic, source, target string, project initOp
 		case command == updateCommand && arg == checkFlag:
 			if check {
 				fail(invalidArgument, "Specify --check only once.")
+			} else if updatePreview {
+				fail(invalidArgument, "Cannot combine --check and --dry-run.")
 			}
 			check = true
+		case command == updateCommand && arg == dryRunFlag:
+			if updatePreview {
+				fail(invalidArgument, "Specify --dry-run only once.")
+			} else if check {
+				fail(invalidArgument, "Cannot combine --check and --dry-run.")
+			}
+			updatePreview = true
 		case command == installCommand && arg == dryRunFlag:
 			if dryRun {
 				fail(invalidArgument, "Specify --dry-run only once.")
@@ -266,7 +276,7 @@ func parse(args []string) (command, topic, source, target string, project initOp
 		}
 	}
 	switch {
-	case command == updateCommand && !check:
+	case command == updateCommand && !check && !updatePreview:
 		fail(invalidArgument, "Specify update --check to check for stable releases.")
 	case command == guidesGroup:
 		fail(invalidArgument, "Specify guides list or guides show.")
@@ -337,7 +347,8 @@ func helpText(topic string) string {
 		row(listName, listInfo.Summary)
 		row(showName, showInfo.Summary)
 		out.WriteString("\nCheck for updates\n")
-		row(updateInfo.Usage, updateInfo.Summary)
+		row("update --check", "Query stable releases on GitHub.")
+		out.WriteString("  update --dry-run  Preview a possible update without changes.\n")
 		out.WriteString("\nReference\n")
 		for _, entry := range discovery.Commands {
 			if entry.Usage == "" {
@@ -364,8 +375,9 @@ your exclusive control. Even an empty destination
 may pass preview but fail generation.
 `)
 	case updateCommand:
-		fmt.Fprintf(&out, "  skelefoo %s\n%s\n", updateInfo.Usage, updateInfo.Summary)
-		out.WriteString("Development builds skip the network.\nNo files downloaded or installed.\n")
+		out.WriteString("  skelefoo update --check\n  skelefoo update --dry-run\n")
+		out.WriteString(updateInfo.Summary)
+		out.WriteString("\nChoose one mode. Development builds skip the network.\nNo files downloaded or installed.\n")
 	case guidesGroup, listName, showName:
 		if topic != showName {
 			fmt.Fprintf(&out, "  skelefoo %s\n%s\n", listInfo.Usage, listInfo.Summary)
@@ -405,7 +417,9 @@ Target is the installation root. No files written.
 	}
 	out.WriteString("\nOptions\n")
 	if topic == updateCommand {
-		row(checkFlag, updateInfo.Options[0].Description)
+		for _, option := range updateInfo.Options {
+			row(option.Name, option.Description)
+		}
 	}
 	row(helpFlag, "Show help without writing.")
 	row(formatFlag, "human (default) or json. Specify once.")
@@ -449,19 +463,25 @@ func humanDiagnostic(command string, problem *diagnostic) string {
 	return "Error: " + problem.Message + "\nNext: " + next
 }
 
-func run(args []string) int {
-	command, topic, source, target, project, jsonMode, verbose, problem := parse(args)
+func run(args []string, check releaseCheck) int {
+	command, topic, source, target, project, jsonMode, verbose, updatePreview, problem := parse(args)
 	var report skills.Report
 	var plan initResult
 	var guides guideResult
 	var update updateResult
+	var preview updatePreviewResult
 	exit := 0
 	if problem != nil {
 		exit = usageExit
 	} else if command == updateCommand {
-		update, problem = checkUpdate()
+		update, problem = checkUpdate(check)
 		if problem != nil {
 			exit = failureExit
+		} else if updatePreview {
+			preview = previewUpdate(update)
+			if preview.Applicability == "blocked" {
+				exit = conflictExit
+			}
 		}
 	} else if command == initCommand {
 		plan, problem, exit = runInit(project)
@@ -486,7 +506,11 @@ func run(args []string) int {
 			case helpCommand:
 				output.Result = discovery
 			case updateCommand:
-				output.Result = update
+				if updatePreview {
+					output.Result = preview
+				} else {
+					output.Result = update
+				}
 			case versionCommand:
 				output.Result = map[string]string{"version": version}
 			case inspectCommand, installCommand:
@@ -506,8 +530,10 @@ func run(args []string) int {
 			_, err = fmt.Println(version)
 		case command == helpCommand:
 			_, err = fmt.Print(helpText(topic))
+		case command == updateCommand && updatePreview:
+			_, err = fmt.Print(preview.text())
 		case command == updateCommand:
-			_, err = fmt.Print(update.text())
+			_, err = fmt.Print(update.text("Installed"))
 		case command == listCommand || command == showCommand:
 			_, err = fmt.Print(guides.text())
 		case command == initCommand:
@@ -532,5 +558,5 @@ func run(args []string) int {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:]))
+	os.Exit(run(os.Args[1:], skeleupdate.Check))
 }

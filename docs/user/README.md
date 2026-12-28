@@ -95,7 +95,7 @@ With `--format json`, read one v1 object from stdout, including usage diagnostic
 | --- | --- | --- |
 | 0 | Success | Check whether you requested a preview or a write. |
 | 1 | Input, operation (including a failed update check) or output failure | Discard incomplete output. Check paths and permissions. Inspect any reported partial directory before retrying. |
-| 2 | Conflict | Review the reported paths and choose a new destination. A completed preview can have `ok: true`. |
+| 2 | Conflict | Review reported blockers before proceeding. A completed preview can have `ok: true`. |
 | 3 | Incorrect usage | Compare required arguments with `skelefoo --help`, not `skelefoo help init`. |
 
 If a temporary path is rejected because an ancestor is a symbolic link, check `pwd -P` and work from the trusted physical directory.
@@ -113,8 +113,9 @@ skelefoo update --check
 skelefoo update --check --format json
 ```
 
-SkeleFoo is offline by default. Only an explicit check on a versioned build queries
-public GitHub release metadata. No release assets are downloaded, authenticated or installed.
+SkeleFoo is offline by default. Only an explicit update request on a versioned
+build queries public GitHub release metadata. No release assets are downloaded,
+authenticated or installed.
 Help and invalid requests never query GitHub. Bare `update` is a usage error (exit 3).
 
 Read `result.status` in JSON v1. All four outcomes exit 0:
@@ -130,6 +131,46 @@ also include `latest_version` and `release_url`. A timeout, rate limit, missing 
 ambiguous upgrade archive or other failed query returns `update.check-failed`
 (exit 1), **not** an up-to-date result. Check connectivity or the release listing
 before trying again.
+
+### Preview an update
+
+In the source CLI, choose `--dry-run` instead of `--check` to see whether a newer
+release could apply to this installation:
+
+```sh
+skelefoo update --dry-run
+skelefoo update --dry-run --format json
+```
+
+A preview downloads no artifacts, creates no directories, changes no links and
+stores no update state. A `dev` build skips both the remote query and installation
+inspection. The two update modes cannot be combined.
+
+| Installation | What the preview reports |
+| --- | --- |
+| `managed` | On macOS and Linux, `~/.local/bin/skelefoo` is a direct absolute link to `~/.skele/foo/versions/<reported-version>/skelefoo`. The running executable agrees with the active version, and the version contains the three regular legal files. The layout must pass ownership and mode checks. |
+| `portable` | A standalone or unknown executable. No adoption or update plan. |
+| `external` | Positive evidence of an external installation (currently a Homebrew Cellar executable path with a regular installation receipt). Use the external manager; this preview does not authenticate it. |
+| `development` | No comparison or plan for `dev`. |
+| `inconsistent` | The versioned layout is incomplete, cannot be verified or disagrees with the running version. Always a conflict. |
+
+A newer release and a recognized layout with a vacant version destination yield
+a **conditional** plan: stage the new version, switch the active link and retain
+the previous version. Recognition does not grant write authorization. Artifact
+authenticity and integrity, archive contents, write authorization and the
+installation state at execution time remain unverified.
+
+JSON v1 keeps the release fields; `current_version` is the running build.
+The preview adds `installation`, `applicability` (`not_applicable`, `blocked`
+or `conditional`), and the code arrays `actions`, `blockers` and `pending_checks`.
+`active_version`, when present, is the directory version observed via a
+structurally verified active link. It can differ from `current_version` and
+does not authenticate the executable. Only a conditional plan lists
+actions and pending checks. An inconsistent installation, or an available
+update blocked by a portable/external installation or an occupied destination
+(including a dangling link), exits 2 with `ok: true` and no actions. All other
+completed previews exit 0. Check and usage failures still exit 1 and 3,
+respectively.
 
 ### Read engineering guides offline
 

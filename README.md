@@ -53,7 +53,7 @@ Inspection does not certify safety. Actual installation is unavailable.
 Use `skelefoo help --format json` for discovery. See [JSON, exit codes and recovery](docs/user/README.md#automation-and-troubleshooting).
 
 See [update statuses and errors](docs/user/README.md#check-for-updates).
-Only `update --check` on a versioned build contacts GitHub. It never downloads release assets or installs anything.
+The source CLI also supports [`update --dry-run`](docs/user/README.md#preview-an-update) to check whether a release could apply to the current installation. Only explicit update requests on versioned builds contact GitHub; neither mode downloads release assets or changes the installation.
 
 ## Build and test from source
 
