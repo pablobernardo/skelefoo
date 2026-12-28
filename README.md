@@ -28,6 +28,13 @@ Keep `skelefoo`, `LICENSE`, `LICENSE-TEMPLATES` and `THIRD_PARTY_NOTICES` togeth
 Stop on discrepancies or a macOS security warning. This build is not notarized.
 Use the full path to the executable instead of `skelefoo` below if its directory isn't on your `PATH`.
 
+### Inventory an existing project
+
+In a build from this source, run `skelefoo audit .` from the project directory.
+The report groups local structural facts without running the project or writing files.
+See the [audit examples and JSON contract](docs/user/README.md#inventory-an-existing-project).
+This command is not in v0.4.0.
+
 ### Preview or generate a new Go CLI
 
 Work in a private local directory you control. Use physical paths without symbolic links or `..`.

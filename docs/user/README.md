@@ -1,12 +1,60 @@
 # Use SkeleFoo
 
-These examples use [v0.4.0](../odd/FOO-REL-005.md). Run `skelefoo version` to check your binary.
+These examples use [v0.4.0](../odd/FOO-REL-005.md) unless marked as source-build only. Run `skelefoo version` to check your binary.
 
 This guide uses the [installed CLI](../../README.md#installation) on an Apple silicon Mac.
 No Go toolchain is needed to generate files. To work on SkeleFoo itself, see [development](../developer/README.md).
 
 Start in a fresh private directory on a local volume. Use a physical path without symbolic links or `..`.
 The examples use relative paths from that directory. Stop if a command fails unexpectedly.
+
+## Inventory an existing project
+
+**Source builds only; not in v0.4.0.** From a project directory, run `skelefoo audit .`,
+or give the path to another local project:
+
+```sh
+skelefoo audit ./project
+skelefoo audit . --format json
+skelefoo help audit
+```
+
+The report looks for the Go module name and declared version, plus recognizable
+project and engineering docs, governance and agent instructions, licenses and
+notices, and signs of builds, tests, CI and distribution. The same structural
+checks are useful outside Go. Inspection is bounded, local and read-only; it
+does not execute project code, contact the network or follow links outside the
+inspection scope. A test file does not show that tests ran, a license does not
+establish compliance, and a CI configuration does not show that CI passed.
+
+Use `.` or a physical directory path without `..` or symbolic links. Only the
+root `go.mod` is read (64 KiB maximum). Other checks use entry names and types:
+
+- Root: `README.md`, `GOVERNANCE.md`, `AGENTS.md`, `LICENSE`, `LICENSE-TEMPLATES`,
+  `NOTICE`, `THIRD_PARTY_NOTICES`, `Makefile`, `package.json`, `pyproject.toml`,
+  `.gitlab-ci.yml`, `.goreleaser.yml` or `.goreleaser.yaml`, `dist/` and `tests/`.
+- Documentation: `docs/README.md` and `docs/engineering/`.
+- GitHub Actions: a visible YAML file directly in `.github/workflows/`.
+- Go test indicators: `*_test.go` at the root, in `cmd/` or `internal/`, or one
+  package level below those directories. Hidden and underscore-prefixed names,
+  `vendor/` and `testdata/` are excluded from this search.
+
+Listings are limited to 128 entries per directory and 16 package directories
+per scope. An over-limit search returns `unknown`, not a sample. Evidence paths
+for searches identify the scope, not individual files. Use a stable local tree:
+the inventory is not an atomic snapshot.
+
+JSON v1 returns `command: "audit"` and `result.facts`, in deterministic order.
+Each fact has a stable `id`, a project-relative `path`, and a `status`:
+`present` for observed evidence, `absent` for confirmed absence of `go.mod`,
+or `unknown` when a check could not establish a result. An optional `value`
+holds an observed value or a brief reason. An omitted fact does not prove
+absence. Review paths and values before sharing a report.
+
+A completed inventory, including one with `unknown` facts, exits 0. An unusable
+root exits 1 (`audit.inspect-failed`); invalid arguments exit 3. Human reports
+go to stdout and human diagnostics to stderr. JSON results and diagnostics go
+to stdout as one v1 object.
 
 ## Plan your first project
 
@@ -229,6 +277,7 @@ Both forms show the same human help without running the operation:
 | Task | Topic | Flag |
 | --- | --- | --- |
 | Start a Go CLI | `skelefoo help init` | `skelefoo init --help` |
+| Inventory a project (source builds only) | `skelefoo help audit` | `skelefoo audit --help` |
 | Explore guides | `skelefoo help guides` | `skelefoo guides --help` |
 | List guides | `skelefoo help guides list` | `skelefoo guides list --help` |
 | Read a guide | `skelefoo help guides show` | `skelefoo guides show --help` |

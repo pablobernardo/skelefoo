@@ -23,6 +23,10 @@ Start a Go CLI
   skelefoo init ./example --profile go-cli --name Example \
     --id example --module example.com/example --dry-run
 
+Inventory a project
+  audit           Inventory a local project without writing files.
+  skelefoo audit .
+
 Review a local skill
   skills inspect  Check structure, not safety.
   skills install  Preview only. Requires --dry-run.
@@ -43,6 +47,7 @@ Reference
 
 Learn more
   skelefoo help init
+  skelefoo help audit
   skelefoo help skills
   skelefoo help guides
   skelefoo help update
@@ -140,7 +145,8 @@ const jsonHelp = `{
         {"name":"--profile","description":"Project profile; go-cli is required."}, {"name":"--name","description":"Project display name; required."},
         {"name":"--id","description":"Product ID; required."}, {"name":"--module","description":"Go module path; required."},
         {"name":"--dry-run","description":"Preview without writing files."}
-      ]}
+      ]},
+      {"name":"audit","summary":"Inventory a local project without writing files.","usage":"audit <directory>"}
     ],
     "options":[
       {"name":"--help","description":"Show this help."},
@@ -149,7 +155,7 @@ const jsonHelp = `{
     "formats":["human","json"],
     "constraints":"No existing project required. Only an explicit update mode on a versioned build can contact GitHub. Only init without --dry-run can write project files; --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.",
     "exit_codes":{"0":"success","1":"output write failure, local operation failure or update check failure","2":"operation has conflicts","3":"usage error (unknown command, invalid argument or invalid format)"},
-    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed","init.generation-failed","init.partial","update.check-failed"]
+    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed","init.generation-failed","init.partial","update.check-failed","audit.inspect-failed"]
   }
 }`
 
@@ -251,7 +257,10 @@ func TestStandaloneCLI(t *testing.T) {
 			stdout: `{"api_version":"v1","command":"skills.inspect","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"--verbose\"."}}`},
 		{name: "earlier error before verbose", args: []string{"init", "--bad", "--verbose", "--format", "json"}, exit: 3, jsonOutput: true,
 			stdout: `{"api_version":"v1","command":"init","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"--bad\"."}}`},
-		{name: "unknown topic", args: []string{"help", "audit"}, exit: 3, stderr: "Invalid argument: \"audit\".\n"},
+		{name: "unknown topic", args: []string{"help", "adopt"}, exit: 3, stderr: "Invalid argument: \"adopt\".\n"},
+		{name: "new command does not change version operands", args: []string{"version", "audit", "--format", "json"}, exit: 3, jsonOutput: true,
+			stdout: `{"api_version":"v1","command":"version","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"audit\"."}}`},
+		{name: "new command does not change existing help operands", args: []string{"help", "init", "audit"}, exit: 3, stderr: "Invalid argument: \"audit\".\n"},
 		{name: "extra topic", args: []string{"help", "init", "extra"}, exit: 3, stderr: "Invalid argument: \"extra\".\n"},
 		{name: "skills group help", args: []string{"skills", "--help"}, stdout: skillsHelp},
 		{name: "preview help without operands", args: []string{"skills", "install", "--help", "--format", "json"}, stdout: jsonHelp, jsonOutput: true},
@@ -319,6 +328,7 @@ func TestStandaloneCLI(t *testing.T) {
 	t.Run("guides", func(t *testing.T) { testGuides(t, binary) })
 	t.Run("local skills", func(t *testing.T) { testSkillCLI(t, binary) })
 	t.Run("project init", func(t *testing.T) { testInitCLI(t, binary) })
+	t.Run("project audit", func(t *testing.T) { testAuditCLI(t, binary) })
 }
 
 func assertJSON(t *testing.T, stdout, expected string) {
