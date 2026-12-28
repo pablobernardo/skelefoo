@@ -6,7 +6,7 @@ SkeleFoo brings together engineering practices and developer tools for Skele pro
 
 **[v0.3.0](https://github.com/pablobernardo/skelefoo/releases/tag/v0.3.0) is an experimental release for Apple silicon Macs.** The CLI works offline by default. It can inspect local skills, preview skill installations, and preview or generate Go CLI projects. Standards remain proposals unless explicitly adopted.
 
-[New in v0.3.0](docs/odd/FOO-REL-004.md): explicit update checks with `skelefoo update --check`.
+**[v0.4.0 candidate](docs/odd/FOO-REL-005.md), not published:** preview updates and consult eight offline guides. The [optional guidance skill](docs/user/README.md#optional-skelefoo-guidance) is available separately from this repository.
 
 ## Try the CLI
 

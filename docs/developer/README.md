@@ -27,13 +27,13 @@ Expect `dev` and a v1 discovery object. The explicit path selects the local buil
 
 SkeleFoo defaults to `-s -w` **only for public release builds**. Do not put these
 flags in GOFLAGS or apply them to development or tests. For the
-[v0.3.0 release](../odd/FOO-REL-004.md), use Go 1.27.5 in a clean snapshot
+[unpublished v0.4.0 candidate](../odd/FOO-REL-005.md), use Go 1.27.5 in a clean snapshot
 of the recorded commit, with the pinned modules cached.
 Set `OUT` to the absolute path of an empty temporary directory first:
 
 ```sh
 export GOWORK=off GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=0 GOOS=darwin GOARCH=arm64
-go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=v0.3.0" -o "$OUT/skelefoo" ./cmd/skelefoo
+go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=v0.4.0" -o "$OUT/skelefoo" ./cmd/skelefoo
 ```
 
 For a diagnostic rebuild use another directory and omit only `-s -w`. This restores

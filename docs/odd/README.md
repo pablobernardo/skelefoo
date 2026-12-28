@@ -15,6 +15,12 @@ Shipping a capability does not adopt a proposed ecosystem standard. For instruct
 | [FOO-REL-000](../engineering/release-channels.md) | Proposed | Separate version contracts, isolate distribution channels and verify release delivery |
 | [FOO-REL-001](FOO-REL-001.md) | Released in v0.1.0 | Prepare versioned builds and notices for macOS ARM64 |
 
+## Candidate v0.4.0 (unpublished)
+
+[FOO-REL-005](FOO-REL-005.md) includes FOO-UPD-002 (update preview) and
+FOO-GUIDES-003 (Knowledge 0.2.0). FOO-ENG-001 closed with a voluntary
+recommendation. FOO-AGENT-001 closed with a repository-only skill.
+
 ## Released in v0.3.0
 
 [FOO-REL-004](FOO-REL-004.md) covers v0.3.0 and FOO-UPD-001 (explicit update checks).
