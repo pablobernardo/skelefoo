@@ -47,19 +47,17 @@ func invokedFromEntry(exe, entry string, verifiedAlias *bool) bool {
 		}
 		invocation = found
 	}
+	dir, basename := filepath.Split(invocation)
 	invoked, err := filepath.Abs(invocation)
-	if err != nil || filepath.Base(invoked) != filepath.Base(entry) {
+	if err != nil || basename != filepath.Base(entry) {
+		return false
+	}
+	// The raw parent must match even when cleaning a symlink followed by .. yields entry.
+	if invocation != entry && !sameDirectory(dir+".", filepath.Dir(entry)) {
 		return false
 	}
 	if explicit && invoked == entry {
 		return true
-	}
-	if invoked != entry {
-		// Check the physical parent without cleaning away any link-relative components.
-		dir, _ := filepath.Split(invocation)
-		if !sameDirectory(dir+".", filepath.Dir(entry)) {
-			return false
-		}
 	}
 	// The invocation names a candidate, not necessarily the file that was launched.
 	selected, err := os.Stat(invocation)
@@ -100,7 +98,7 @@ func inspectVersioned(home, exe, entry, root, current, destination string, verif
 	}
 	defer unix.Close(bin)
 	info, err = installStat(bin, "skelefoo")
-	if err == nil && info.Mode&unix.S_IFMT == unix.S_IFREG && exe == entry {
+	if err == nil && info.Mode&unix.S_IFMT == unix.S_IFREG && (exe == entry || verifiedAlias) {
 		return "portable", "", ""
 	}
 	if err != nil || info.Mode&unix.S_IFMT != unix.S_IFLNK || int(info.Uid) != os.Geteuid() {

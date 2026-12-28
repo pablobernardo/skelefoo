@@ -114,6 +114,18 @@ func TestUpdatePreviewPATH(t *testing.T) {
 	requireFixture(t, os.Link(active, hardlink))
 	wrongBasename := filepath.Join(filepath.Dir(managed), otherName)
 	requireFixture(t, os.Link(active, wrongBasename))
+	outside := filepath.Join(managedHome, "outside")
+	requireFixture(t, os.MkdirAll(filepath.Join(outside, "child"), 0o755))
+	outsideExe := filepath.Join(outside, "skelefoo")
+	requireFixture(t, os.WriteFile(outsideExe, binary, 0o755))
+	outHop := filepath.Join(filepath.Dir(managed), "hop")
+	requireFixture(t, os.Symlink(filepath.Join(outside, "child"), outHop))
+	inHop := filepath.Join(home, "hop")
+	requireFixture(t, os.Mkdir(filepath.Join(binDir, "child"), 0o755))
+	requireFixture(t, os.Symlink(filepath.Join(binDir, "child"), inHop))
+	regularHome, regular := previewFixture(t, binary, "bin regular")
+	regularAlias := filepath.Join(regularHome, "bin-alias")
+	requireFixture(t, os.Symlink(filepath.Dir(regular), regularAlias))
 
 	for _, tc := range []struct {
 		name, executable, argv0, envHome, dir, path, installation, activeVersion, blocker string
@@ -124,6 +136,10 @@ func TestUpdatePreviewPATH(t *testing.T) {
 		{"current bin on PATH", portable, "skelefoo", home, binDir, ".:/usr/bin", "inconsistent", "", "unexpected_active_link"},
 		{"aliased bin on PATH", portable, "skelefoo", home, home, alias, "inconsistent", "", "unexpected_active_link"},
 		{"actual alias with unexpected target", aliasEntry, "", home, home, home, "inconsistent", "", "unexpected_active_link"},
+		{"actual alias of regular bin executable", filepath.Join(regularAlias, "skelefoo"), "", regularHome, regularHome, regularHome, "portable", "", ""},
+		// Keep the raw path in argv[0]; execute its target to model Linux's resolved executable on Darwin.
+		{"dotdot physically outside managed bin", outsideExe, outHop + "/../skelefoo", managedHome, managedHome, managedHome, "portable", "", ""},
+		{"dotdot physically inside managed bin", portable, inHop + "/../skelefoo", home, home, home, "inconsistent", "", "unexpected_active_link"},
 		{"explicit absolute alias", portable, aliasEntry, home, home, home, "inconsistent", "", "unexpected_active_link"},
 		{"explicit relative alias", portable, filepath.Join("bin-alias", "skelefoo"), home, home, home, "inconsistent", "", "unexpected_active_link"},
 		{"explicit canonical entry", unrelated, entry, home, home, home, "inconsistent", "", "unexpected_active_link"},
