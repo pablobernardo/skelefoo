@@ -289,7 +289,7 @@ func parse(args []string) (command, topic, source, target, updateTarget string, 
 	}
 	if command == updateCommand {
 		if updateTarget != "" && check && !updatePreview {
-			fail(invalidArgument, "Cannot combine --to with --check.")
+			fail(invalidArgument, "--to requires update --dry-run.")
 		}
 		if yes && (check || updatePreview) {
 			fail(invalidArgument, "Cannot combine --yes with --check or --dry-run.")
