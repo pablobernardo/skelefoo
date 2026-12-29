@@ -18,6 +18,17 @@ func validRequestedVersion(tag string) bool {
 	return tag != "" && len(tag) <= 255 && semver.Canonical(tag) == tag && semver.Prerelease(tag) == ""
 }
 
+func newerUpdateTarget(requested, current string) string {
+	running := "v" + strings.TrimPrefix(current, "v")
+	if !semver.IsValid(running) {
+		return "Could not compare the running version with --to."
+	}
+	if semver.Compare(requested, running) <= 0 {
+		return "--to must name a version newer than the running version."
+	}
+	return ""
+}
+
 func previewUpdate(ctx context.Context, check releaseCheck, find releaseFinder, requested string) (updatePreviewResult, *diagnostic) {
 	result := updateResult{CurrentVersion: version, Channel: "stable"}
 	if version == "dev" {
@@ -25,12 +36,8 @@ func previewUpdate(ctx context.Context, check releaseCheck, find releaseFinder, 
 		return planUpdate(result, requested), nil
 	}
 	if requested != "" {
-		running := "v" + strings.TrimPrefix(version, "v")
-		if !semver.IsValid(running) {
-			return updatePreviewResult{}, &diagnostic{updateFailed, "Could not compare the running version with --to."}
-		}
-		if semver.Compare(requested, running) <= 0 {
-			return updatePreviewResult{}, &diagnostic{updateFailed, "--to must name a version newer than the running version."}
+		if message := newerUpdateTarget(requested, version); message != "" {
+			return updatePreviewResult{}, &diagnostic{updateFailed, message}
 		}
 		p := planUpdate(result, requested)
 		if p.inspectionError != nil || p.Status == retainedTarget {
@@ -147,15 +154,8 @@ func (p *updatePreviewResult) hasRetainedTarget(destination string) bool {
 	return destination != "" && destination == p.PreviousVersion
 }
 
-func (p updatePreviewResult) text() string {
-	installation := map[string]string{
-		"managed":      "Recognized versioned layout",
-		"portable":     "Portable or unknown executable",
-		"external":     "Externally managed (Homebrew layout and receipt found)",
-		"development":  "Development build",
-		"inconsistent": "Inconsistent versioned layout",
-	}
-	reasons := map[string]string{
+func updateBlockerMessage(blocker string) string {
+	return map[string]string{
 		"incompatible_registration": "This registration does not support automatic updates. Keep the existing installation.",
 		"migration_required":        "A one-time migration is required before automatic updates.",
 		"recovery_required":         "Recovery is required. Preserve the installation before proceeding.",
@@ -166,6 +166,16 @@ func (p updatePreviewResult) text() string {
 		"unexpected_active_link":    "The active link is missing or does not point directly to a versioned executable.",
 		"active_version_mismatch":   "The active link, running executable and reported version do not agree.",
 		"destination_occupied":      "The destination for the new version is already occupied.",
+	}[blocker]
+}
+
+func (p updatePreviewResult) text() string {
+	installation := map[string]string{
+		"managed":      "Recognized versioned layout",
+		"portable":     "Portable or unknown executable",
+		"external":     "Externally managed (Homebrew layout and receipt found)",
+		"development":  "Development build",
+		"inconsistent": "Inconsistent versioned layout",
 	}
 	var out strings.Builder
 	out.WriteString(p.updateResult.text("Running"))
@@ -197,7 +207,7 @@ func (p updatePreviewResult) text() string {
 	case "blocked":
 		out.WriteString("Applicability: Blocked\n")
 		for _, blocker := range p.Blockers {
-			fmt.Fprintf(&out, "Blocker: %s\n", reasons[blocker])
+			fmt.Fprintf(&out, "Blocker: %s\n", updateBlockerMessage(blocker))
 		}
 	case "conditional":
 		out.WriteString("Applicability: Conditional\n")

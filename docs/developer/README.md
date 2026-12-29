@@ -112,7 +112,7 @@ the inputs, then run the offline suite and CLI examples in an isolated home.
 This checks structure and behavior, not publisher authentication, Gatekeeper
 acceptance or installation through SkeleUpdate.
 
-## Build for official first installation
+## Build for official installation, update and recovery
 
 The published v0.5.0 binary, normal development builds and this unpinned
 checkout cannot enroll an official release. When the maintainer establishes
@@ -127,7 +127,7 @@ For this capability use the native Apple silicon profile evaluated above:
 `GOCACHE` outside the worktree and check the Mach-O deployment target as in the
 probe above; cached cgo objects built for a higher minimum can survive a change
 to `MACOSX_DEPLOYMENT_TARGET`. Keep the published v0.5.0 recipe separate.
-No-cgo binaries retain the existing CLI commands but cannot enroll or recover.
+No-cgo binaries can check and preview updates but cannot enroll, update or recover.
 
 SkeleFoo chooses the release tag and archive name, locates local materials,
 obtains consent and prepares missing parent directories. The published
@@ -135,7 +135,8 @@ obtains consent and prepares missing parent directories. The published
 owns authentication, managed extraction, exclusive first publication,
 activation, registration and recovery. Use `InspectInstallation` to observe
 state after an operation, including errors; never edit the administrative
-record to simulate or force recovery. No consumer update or rollback is exposed.
+record to simulate or force recovery. The same product trust and layout policy
+applies to enrollment, update, reactivation and recovery.
 
 For a synthetic test build only, use a temporary `go build -overlay` mapping
 for `cmd/skelefoo/install.go` that replaces `const officialInstallPublicKey = ""`
@@ -147,6 +148,13 @@ the worktree. The signed trusted comment is
 must include `skelefoo`, `LICENSE`, `LICENSE-TEMPLATES`, and `THIRD_PARTY_NOTICES`.
 Follow the [user workflow](../user/README.md#install-an-authenticated-release)
 with the synthetic public identity substituted for production trust.
+
+[TestOfficialUpdateNative](../../cmd/skelefoo/update_integration_darwin_arm64_test.go)
+also overlays the discovery result and routes release requests to a loopback
+TLS fixture in the experimental binaries only. It tests the published engine's
+exact-tag lookup, download, authentication and activation, not live GitHub
+discovery. Denying replacement of the active link after intent is recorded
+exercises offline recovery from a filesystem failure, not a process crash.
 
 ## Sign a release manifest (maintainers)
 
@@ -241,8 +249,8 @@ using the absolute path to your build. A passing preview on another platform doe
 
 ## Check release discovery
 
-Both update modes return `not_comparable` for the default `dev` build, without
-contacting GitHub. Only a valid explicit update request on a versioned build
+Both read-only update modes return `not_comparable` for the default `dev`
+build without contacting GitHub. Only a valid explicit update request on a versioned build
 can query GitHub. The CLI passes `skeleupdate.Check` and `skeleupdate.FindUpdate`
 to its dispatcher; tests inject stubs in isolated child processes and assert the
 call order and inputs. No test request reaches GitHub.
@@ -252,8 +260,8 @@ call order and inputs. No test request reaches GitHub.
 owns stable release selection and pagination. Keep it pinned; do not use local
 replacements. `FindUpdate` and `Check` each have an internal ten-second lookup
 limit. The preview forwards the caller's context to both, so cancellation and
-any earlier deadline still apply. Only a conclusive empty result for a preview
-without `--to` permits a classification-only `Check`. When both calls run, their
+any earlier deadline still apply. Only a conclusive empty result from default
+selection permits a classification-only `Check`. When both calls run, their
 lookup time can total about twenty seconds. A candidate reported by that later
 `Check` is not accepted; the two observations disagree.
 
@@ -279,13 +287,23 @@ network; an implicitly selected retained target keeps the metadata from
 Platform support and executable identity are separate checks. The preview does
 not read archive or Homebrew receipt contents.
 
-A future execution path must obtain authorization and use the exact approved
-tags with `Update` or `Rollback`. For an unverified remote target, `Update`
-must validate that exact target or fail. `Update` checks the active tag under lock
-(`ErrActiveChanged`) and can reject an ineligible installation
-(`ErrUpdateUnavailable`); `Rollback` verifies the exact approved pair. None of
-these guarantees comes from preview. Do not retry with a different tag or switch
-operations after a failure.
+[`update` application](../../cmd/skelefoo/update_apply.go) shares preview's
+selection and policy. Default application selects only through `FindUpdate`;
+explicit application does not ask discovery to verify an exact tag. It calls
+`Update(ctx, cfg, expectedActiveTag, targetTag)` for that authorized target or
+`Rollback(ctx, cfg, fromTag, toTag)` for the compatible newer retained tag.
+No additional timeout wraps the caller's context. A different active tag
+(`ErrActiveChanged`), ineligible installation (`ErrUpdateUnavailable`), or
+rejected retained pair is not retried or replaced. No public rollback command
+or downgrade is exposed.
+
+[`recover`](../../cmd/skelefoo/recover.go) uses only `Recover(ctx, cfg)`; it
+does not require the executable to be the active managed one or read private
+transition records. Run it from a separately trusted executable with the
+same pinned identity when necessary. Consent refers to the pending transition
+observed by the engine under lock. All mutations report only observed confirmed
+state on success, and report observations after engine errors without assuming
+the installation was unchanged. Broken output does not initiate a retry.
 
 `TestUpdatePreviewCLI` and `TestUpdateExactPreviewCLI` exercise both streams
 and exit codes through a copy of the CLI test binary in an isolated home, and

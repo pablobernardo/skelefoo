@@ -28,9 +28,11 @@ Keep `skelefoo`, `LICENSE`, `LICENSE-TEMPLATES` and `THIRD_PARTY_NOTICES` togeth
 Stop on discrepancies or a macOS security warning. This build is not notarized.
 Use the full path to the executable instead of `skelefoo` below if its directory isn't on your `PATH`.
 
-The published v0.5.0 binary does not support `skelefoo install`. This checkout
-adds [authenticated first installation](docs/user/README.md#install-an-authenticated-release),
-but it stays disabled until a release build pins the production public identity.
+This checkout adds [authenticated first installation](docs/user/README.md#install-an-authenticated-release),
+[authorized updates](docs/user/README.md#apply-an-update) and
+[offline recovery](docs/user/README.md#recover-an-interrupted-transition).
+These operations are absent in the published v0.5.0 binary and disabled until
+a release build pins the production public identity.
 Portable use and `make install` for `skelefoo-dev` are separate workflows.
 
 ### Inventory an existing project
@@ -64,7 +66,7 @@ Inspection does not certify safety. Actual skill installation is unavailable.
 Use `skelefoo help --format json` for discovery. See [JSON, exit codes and recovery](docs/user/README.md#automation-and-troubleshooting).
 
 See [update statuses and errors](docs/user/README.md#check-for-updates).
-The CLI also supports [`update --dry-run`](docs/user/README.md#preview-an-update) to check whether a release could apply to the current installation. This checkout also accepts `--dry-run --to vX.Y.Z` for an exact newer target, subject to the discovery limits in the user guide. Only explicit update requests on versioned builds can contact GitHub; neither mode downloads release assets or changes the installation.
+Use [`update --dry-run`](docs/user/README.md#preview-an-update) to check whether a release could apply, or add `--to vX.Y.Z` to preview an exact newer target. Check and preview never download release assets or change the installation.
 
 ## Build and test from source
 
