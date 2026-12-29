@@ -40,6 +40,12 @@ for mode in --check --dry-run; do
 done
 
 cd moved
+status=0
+HOME=relative-home make install 2>"$tmp/error" || status=$?
+test "$status" -eq 2
+test "$(head -n 1 "$tmp/error")" = 'install requires an absolute HOME'
+test ! -e relative-home
+
 reject() {
     if make install 2>"$tmp/error"; then exit 1; fi
     grep -q 'refusing to replace' "$tmp/error"
