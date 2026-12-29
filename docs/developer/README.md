@@ -12,7 +12,44 @@ Do not change the pinned versions to work around an offline cache miss.
 
 ## Build and run
 
-The build writes `./skelefoo`. Check that the path is free first.
+On Unix, with Make and the cached modules above:
+
+```sh
+make build
+./bin/skelefoo-dev version
+make install
+~/.local/bin/skelefoo-dev version
+```
+
+Both commands build the current checkout offline. They use the configured Go
+module cache (including `GOMODCACHE` in `GOENV`) but override `GOFLAGS` with
+`-mod=readonly` so a saved dry run cannot replace a real build.
+Both targets build for the host, even with a saved cross-compilation target.
+Use an absolute `HOME`. Install resolves it through the filesystem before
+appending `.local/bin`, so a link followed by `..` selects the physical parent.
+If resolution fails, installation stops.
+Use a trusted checkout: `make install` runs the newly built command's
+`version` subcommand, including its initialization code, before replacement.
+It must exit successfully within five seconds and print `dev`. Neither target
+runs a pre-existing destination to identify it.
+
+Install builds directly beside the destination, not from `./bin`. The installed
+file survives removal of the checkout. Neither command manages the official
+`skelefoo` or enrolls a release. Expect `dev`, including on a tagged commit.
+Use `go version -m ~/.local/bin/skelefoo-dev` for `vcs.revision` and
+`vcs.modified` when Go includes Git metadata.
+
+Use private, stable directories and run one writer at a time. Make refuses
+links at `.local`, `bin` or the executable. Replacement requires a single-link
+executable owned by you with the CLI package path and the matching Make
+target's Go build tag. This recognizes the procedure across worktrees; it
+does not authenticate the file or detect all local edits. Inspect any
+conflict before moving an unrelated file aside.
+
+Run `sh scripts/test-dev-install.sh` to exercise both targets with temporary
+sources and HOME. One deliberately broken build should fail.
+
+Alternatively, the direct Go build writes `./skelefoo`. Check that the path is free first.
 
 ```sh
 GOTOOLCHAIN=local GOPROXY=off go build -o skelefoo ./cmd/skelefoo
