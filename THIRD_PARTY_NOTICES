@@ -3,7 +3,7 @@ Third-party notices for the SkeleFoo CLI
 
 These terms apply to the components identified below, not to SkeleFoo itself.
 
-github.com/pablobernardo/skeleupdate v0.1.0
+github.com/pablobernardo/skeleupdate v0.3.0
 -------------------------------------------
 MIT License
 
@@ -27,9 +27,34 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Go 1.27.5 runtime and standard library, x/sys v0.41.0 and x/mod v0.36.0
-----------------------------------------------------------------------
-The Go distributions and modules golang.org/x/sys and golang.org/x/mod
+aead.dev/minisign v0.4.0
+------------------------
+MIT License
+
+Copyright (c) 2021 Andreas Auernhammer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Go 1.27.5 runtime and standard library, x/sys, x/mod and x/crypto
+----------------------------------------------------------------
+The Go distributions and modules golang.org/x/sys v0.51.0,
+golang.org/x/mod v0.36.0 and golang.org/x/crypto v0.62.0
 include the following license:
 
 Copyright 2009 The Go Authors.
@@ -60,7 +85,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-Go, x/sys and x/mod PATENTS (identical in all three distributions):
+Go, x/sys, x/mod and x/crypto PATENTS (identical in all four distributions):
 
 Additional IP Rights Grant (Patents)
 
