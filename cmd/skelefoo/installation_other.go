@@ -3,6 +3,6 @@
 package main
 
 // There is no recognized versioned layout on this platform.
-func inspectInstallation(_, _ string) (state, activeVersion, blocker string) {
+func (p *updatePreviewResult) inspectInstallation(_, _ string) (state, activeVersion, blocker string) {
 	return "portable", "", ""
 }

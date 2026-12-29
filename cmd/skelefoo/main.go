@@ -491,7 +491,10 @@ func run(args []string, check releaseCheck) int {
 			exit = failureExit
 		} else if updatePreview {
 			preview = previewUpdate(update)
-			if preview.Applicability == "blocked" {
+			if preview.inspectionError != nil {
+				problem = &diagnostic{updateFailed, "Could not inspect the installation."}
+				exit = failureExit
+			} else if preview.Applicability == "blocked" {
 				exit = conflictExit
 			}
 		}
