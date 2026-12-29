@@ -250,10 +250,12 @@ call order and inputs. No test request reaches GitHub.
 [update.go](../../cmd/skelefoo/update.go) supplies the repository and the exact
 `skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. The published SkeleUpdate v0.6.0
 owns stable release selection and pagination. Keep it pinned; do not use local
-replacements. The preview shares one ten-second network budget between
-`FindUpdate` and any classification-only `Check` call. Only a conclusive empty
-result for a preview without `--to` permits that call. A candidate reported by
-that later `Check` is not accepted; the two observations disagree.
+replacements. `FindUpdate` and `Check` each have an internal ten-second lookup
+limit. The preview forwards the caller's context to both, so cancellation and
+any earlier deadline still apply. Only a conclusive empty result for a preview
+without `--to` permits a classification-only `Check`. When both calls run, their
+lookup time can total about twenty seconds. A candidate reported by that later
+`Check` is not accepted; the two observations disagree.
 
 `FindUpdate` returns the highest eligible tag, not the availability of an
 arbitrary exact release. Do not filter its asset callback to simulate exact

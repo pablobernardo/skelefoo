@@ -518,7 +518,7 @@ func humanDiagnostic(command string, problem *diagnostic) string {
 	return "Error: " + problem.Message + "\nNext: " + next
 }
 
-func run(args []string, check releaseCheck, find releaseFinder) int {
+func run(ctx context.Context, args []string, check releaseCheck, find releaseFinder) int {
 	command, topic, source, target, updateTarget, project, installation, jsonMode, verbose, updatePreview, problem := parse(args)
 	var report skills.Report
 	var inventory audit.Report
@@ -532,7 +532,7 @@ func run(args []string, check releaseCheck, find releaseFinder) int {
 		exit = usageExit
 	} else if command == updateCommand {
 		if updatePreview {
-			preview, problem = previewUpdate(check, find, updateTarget)
+			preview, problem = previewUpdate(ctx, check, find, updateTarget)
 			if preview.inspectionError != nil {
 				problem = &diagnostic{updateFailed, "Could not inspect the installation."}
 			}
@@ -642,5 +642,5 @@ func run(args []string, check releaseCheck, find releaseFinder) int {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], skeleupdate.Check, skeleupdate.FindUpdate))
+	os.Exit(run(context.Background(), os.Args[1:], skeleupdate.Check, skeleupdate.FindUpdate))
 }

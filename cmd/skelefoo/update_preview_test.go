@@ -41,6 +41,7 @@ func TestUpdatePreviewCLI(t *testing.T) {
 		{"broken record", "inconsistent", "layout_unverified", "v0.3.0", "preview", "update_available"},
 		{"unreadable", "inconsistent", "error", "v0.3.0", "preview", "update_available"},
 		{"current", "managed", "", "v0.3.0", "current", "up_to_date"},
+		{"independent discovery budgets", "portable", "", "v0.3.0", "budget", "up_to_date"},
 		{"ahead", "managed", "", "v0.3.0", "ahead", "ahead"},
 		{"portable", "portable", "unmanaged_installation", "v0.3.0", "preview", "update_available"},
 		{"portable current", "portable", "", "v0.3.0", "current", "up_to_date"},
@@ -241,6 +242,8 @@ func TestUpdatePreviewDiagnostics(t *testing.T) {
 		{"update --dry-run extra", "offline", "usage.invalid-argument", `Invalid argument: "extra".`, 3},
 		{"update --dry-run", "failure", "update.check-failed", "Could not check stable releases on GitHub.", 1},
 		{"update --dry-run", "find-timeout", "update.check-failed", "GitHub release check timed out.", 1},
+		{"update --dry-run", "caller-cancel", "update.check-failed", "Could not check stable releases on GitHub.", 1},
+		{"update --dry-run --to v0.4.0", "caller-deadline", "update.check-failed", "GitHub release check timed out.", 1},
 		{"update --dry-run", "incomplete", "update.check-failed", "Could not establish update availability from GitHub release metadata.", 1},
 		{"update --dry-run", "changed", "update.check-failed", "Could not establish update availability from GitHub release metadata.", 1},
 		{"update --dry-run", "missing", "update.check-failed", "No uploaded archive for this platform on the latest stable release.", 1},
@@ -394,7 +397,7 @@ func previewFixture(t *testing.T, binary []byte, layout string) (home, launch st
 		receipt = filepath.Join(keg, "INSTALL_RECEIPT.json")
 	case "bin regular":
 		file = entry
-	case "portable", "portable current", "development":
+	case "portable", "portable current", "independent discovery budgets", "development":
 		file = filepath.Join(home, "standalone", "skelefoo")
 	}
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" &&
@@ -565,7 +568,7 @@ func previewExpected(layout, ver, scenario, status, installation, activeVersion,
 	human = fmt.Sprintf("%s\nRunning: %s\nChannel: stable\n", headline[status], ver)
 	result = fmt.Sprintf(`{"status":%q,"current_version":%q,"channel":"stable"`, status, ver)
 	if status != "not_comparable" {
-		latest := map[string]string{"preview": "v0.4.0", "current": "v0.3.0", "ahead": "v0.2.0"}[scenario]
+		latest := map[string]string{"preview": "v0.4.0", "current": "v0.3.0", "budget": "v0.3.0", "ahead": "v0.2.0"}[scenario]
 		url := "https://github.com/pablobernardo/skelefoo/releases/tag/" + latest
 		human += fmt.Sprintf("Latest: %s\nRelease: %s\n", latest, url)
 		result += fmt.Sprintf(`,"latest_version":%q,"release_url":%q`, latest, url)

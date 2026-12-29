@@ -292,7 +292,9 @@ still-newer release may be selected. For that preview, `Latest` and
 stable release. If discovery conclusively finds no candidate, the preview
 still uses the existing check results to distinguish up-to-date, ahead, or a
 missing archive. This reporting step cannot select a target. Incomplete
-discovery fails rather than trying another candidate.
+discovery fails rather than trying another candidate. Each lookup has its own
+ten-second limit, so a preview that needs both lookups can spend about twenty
+seconds querying release metadata.
 
 This checkout also supports an exact newer target:
 

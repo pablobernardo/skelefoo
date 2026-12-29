@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/pablobernardo/skeleupdate"
 	"golang.org/x/mod/semver"
@@ -19,7 +18,7 @@ func validRequestedVersion(tag string) bool {
 	return tag != "" && len(tag) <= 255 && semver.Canonical(tag) == tag && semver.Prerelease(tag) == ""
 }
 
-func previewUpdate(check releaseCheck, find releaseFinder, requested string) (updatePreviewResult, *diagnostic) {
+func previewUpdate(ctx context.Context, check releaseCheck, find releaseFinder, requested string) (updatePreviewResult, *diagnostic) {
 	result := updateResult{CurrentVersion: version, Channel: "stable"}
 	if version == "dev" {
 		result.Status = "not_comparable"
@@ -38,22 +37,20 @@ func previewUpdate(check releaseCheck, find releaseFinder, requested string) (up
 			return p, nil
 		}
 		var problem *diagnostic
-		p.updateResult, problem = findPreviewRelease(check, find, requested)
+		p.updateResult, problem = findPreviewRelease(ctx, check, find, requested)
 		if p.Status == unverifiedTarget && p.Applicability == "conditional" {
 			p.PendingChecks = append([]string{"release_availability"}, p.PendingChecks...)
 		}
 		return p, problem
 	}
-	release, problem := findPreviewRelease(check, find, "")
+	release, problem := findPreviewRelease(ctx, check, find, "")
 	if problem != nil {
 		return updatePreviewResult{}, problem
 	}
 	return planUpdate(release, ""), nil
 }
 
-func findPreviewRelease(check releaseCheck, find releaseFinder, requested string) (updateResult, *diagnostic) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+func findPreviewRelease(ctx context.Context, check releaseCheck, find releaseFinder, requested string) (updateResult, *diagnostic) {
 	cfg := releaseQuery()
 	tag, err := find(ctx, cfg)
 	if err != nil {
