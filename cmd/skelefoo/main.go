@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -107,7 +108,7 @@ type envelope struct {
 	Error      *diagnostic `json:"error,omitempty"`
 }
 
-func parse(args []string) (command, topic, source, target string, project initOptions, installation installOptions, jsonMode, verbose, updatePreview bool, problem *diagnostic) {
+func parse(args []string) (command, topic, source, target, updateTarget string, project initOptions, installation installOptions, jsonMode, verbose, updatePreview bool, problem *diagnostic) {
 	var helpCount int
 	var jsonArgumentError *diagnostic
 	var seenFormat, seenSkillVerb, seenTarget, dryRun, check bool
@@ -179,6 +180,19 @@ func parse(args []string) (command, topic, source, target string, project initOp
 				fail(invalidArgument, "Cannot combine --check and --dry-run.")
 			}
 			updatePreview = true
+		case command == updateCommand && arg == toVersionFlag:
+			if updateTarget != "" {
+				fail(invalidArgument, "Specify --to only once.")
+			}
+			if i+1 == len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "-") {
+				fail(invalidArgument, "Missing value for --to. Expected vX.Y.Z.")
+				continue
+			}
+			i++
+			updateTarget = args[i]
+			if !validRequestedVersion(updateTarget) {
+				fail(invalidArgument, "Invalid --to version: %q. Expected vX.Y.Z.", updateTarget)
+			}
 		case command == installCommand && arg == dryRunFlag:
 			if dryRun {
 				fail(invalidArgument, "Specify --dry-run only once.")
@@ -274,6 +288,9 @@ func parse(args []string) (command, topic, source, target string, project initOp
 	}
 	if command == "" {
 		command = helpCommand
+	}
+	if command == updateCommand && updateTarget != "" && !updatePreview {
+		fail(invalidArgument, "--to requires update --dry-run.")
 	}
 	if helpCount > 0 && problem == nil && source == "" && !seenTarget && !dryRun {
 		if command != helpCommand {
@@ -408,7 +425,7 @@ Installs to ~/.local/bin/skelefoo and ~/.skele/foo/ without a download.
 Requires a trusted macOS ARM64 release build with cgo.
 `)
 	case updateCommand:
-		out.WriteString("  skelefoo update --check\n  skelefoo update --dry-run\n")
+		out.WriteString("  skelefoo update --check\n  skelefoo update --dry-run [--to vX.Y.Z]\n")
 		out.WriteString(updateInfo.Summary)
 		out.WriteString("\nChoose one mode. Development builds skip the network.\nNo files downloaded or installed.\n")
 	case guidesGroup, listName, showName:
@@ -501,8 +518,8 @@ func humanDiagnostic(command string, problem *diagnostic) string {
 	return "Error: " + problem.Message + "\nNext: " + next
 }
 
-func run(args []string, check releaseCheck) int {
-	command, topic, source, target, project, installation, jsonMode, verbose, updatePreview, problem := parse(args)
+func run(args []string, check releaseCheck, find releaseFinder) int {
+	command, topic, source, target, updateTarget, project, installation, jsonMode, verbose, updatePreview, problem := parse(args)
 	var report skills.Report
 	var inventory audit.Report
 	var plan initResult
@@ -514,17 +531,19 @@ func run(args []string, check releaseCheck) int {
 	if problem != nil {
 		exit = usageExit
 	} else if command == updateCommand {
-		update, problem = checkUpdate(check)
-		if problem != nil {
-			exit = failureExit
-		} else if updatePreview {
-			preview = previewUpdate(update)
+		if updatePreview {
+			preview, problem = previewUpdate(check, find, updateTarget)
 			if preview.inspectionError != nil {
 				problem = &diagnostic{updateFailed, "Could not inspect the installation."}
-				exit = failureExit
-			} else if preview.Applicability == "blocked" {
+			}
+			if preview.Applicability == "blocked" {
 				exit = conflictExit
 			}
+		} else {
+			update, problem = checkUpdate(context.Background(), check)
+		}
+		if problem != nil {
+			exit = failureExit
 		}
 	} else if command == officialInstallCommand {
 		installed, problem, exit = runOfficialInstall(installation, jsonMode)
@@ -623,5 +642,5 @@ func run(args []string, check releaseCheck) int {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], skeleupdate.Check))
+	os.Exit(run(os.Args[1:], skeleupdate.Check, skeleupdate.FindUpdate))
 }

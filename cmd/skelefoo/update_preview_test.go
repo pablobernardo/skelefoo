@@ -240,6 +240,20 @@ func TestUpdatePreviewDiagnostics(t *testing.T) {
 		{"update --dry-run --dry-run", "offline", "usage.invalid-argument", "Specify --dry-run only once.", 3},
 		{"update --dry-run extra", "offline", "usage.invalid-argument", `Invalid argument: "extra".`, 3},
 		{"update --dry-run", "failure", "update.check-failed", "Could not check stable releases on GitHub.", 1},
+		{"update --dry-run", "find-timeout", "update.check-failed", "GitHub release check timed out.", 1},
+		{"update --dry-run", "incomplete", "update.check-failed", "Could not establish update availability from GitHub release metadata.", 1},
+		{"update --dry-run", "changed", "update.check-failed", "Could not establish update availability from GitHub release metadata.", 1},
+		{"update --dry-run", "missing", "update.check-failed", "No uploaded archive for this platform on the latest stable release.", 1},
+		{"update --dry-run --to", "offline", "usage.invalid-argument", "Missing value for --to. Expected vX.Y.Z.", 3},
+		{"update --dry-run --to 0.4.0", "offline", "usage.invalid-argument", "Invalid --to version: \"0.4.0\". Expected vX.Y.Z.", 3},
+		{"update --dry-run --to v0.4.0-rc.1", "offline", "usage.invalid-argument", "Invalid --to version: \"v0.4.0-rc.1\". Expected vX.Y.Z.", 3},
+		{"update --dry-run --to v0.4.0 --to v0.5.0", "offline", "usage.invalid-argument", "Specify --to only once.", 3},
+		{"update --check --to v0.4.0", "offline", "usage.invalid-argument", "--to requires update --dry-run.", 3},
+		{"update --to v0.4.0", "offline", "usage.invalid-argument", "--to requires update --dry-run.", 3},
+		{"update --dry-run --to v0.2.0", "offline", "update.check-failed", "--to must name a version newer than the running version.", 1},
+		{"update --dry-run --to v0.3.0", "offline", "update.check-failed", "--to must name a version newer than the running version.", 1},
+		{"update --dry-run --to v0.4.0", "find-timeout", "update.check-failed", "GitHub release check timed out.", 1},
+		{"update --dry-run --to v0.4.0", "incomplete", "update.check-failed", "Could not establish update availability from GitHub release metadata.", 1},
 	} {
 		t.Run(tc.args, func(t *testing.T) {
 			probeUpdateAt(t, home, bin, "v0.3.0", tc.scenario, tc.args, tc.exit, "", "Error: "+tc.message+"\nNext: skelefoo help update\n")
@@ -249,6 +263,114 @@ func TestUpdatePreviewDiagnostics(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
 		t.Fatalf("expected empty home: %v (%v)", entries, err)
+	}
+}
+
+func TestUpdateExactPreviewCLI(t *testing.T) {
+	bin, err := os.Executable()
+	requireFixture(t, err)
+	binary, err := os.ReadFile(bin)
+	requireFixture(t, err)
+
+	t.Run("development", func(t *testing.T) {
+		human, result, wantExit := previewExpected("", "dev", "offline", "not_comparable", "development", "", "")
+		result = strings.Replace(result, `"installation"`, `"requested_version":"v0.4.0","installation"`, 1)
+		probeUpdate(t, "dev", "offline", "update --dry-run --to v0.4.0", wantExit, human, "")
+		probeUpdate(t, "dev", "offline", "update --dry-run --to v0.4.0 --format json", wantExit,
+			`{"api_version":"v1","command":"update","ok":true,"result":`+result+`}`, "")
+	})
+
+	t.Run("remote exact match", func(t *testing.T) {
+		home, launch := previewFixture(t, binary, "portable")
+		before := previewTree(t, home)
+		human, result, wantExit := previewExpected("", "v0.3.0", "preview", "update_available", "portable", "", "unmanaged_installation")
+		result = strings.Replace(result, `"installation"`, `"requested_version":"v0.4.0","installation"`, 1)
+		probeUpdateAt(t, home, launch, "v0.3.0", "preview", "update --to v0.4.0 --dry-run", wantExit, human, "")
+		probeUpdateAt(t, home, launch, "v0.3.0", "preview", "update --dry-run --to v0.4.0 --format json", wantExit,
+			`{"api_version":"v1","command":"update","ok":true,"result":`+result+`}`, "")
+		if after := previewTree(t, home); !reflect.DeepEqual(before, after) {
+			t.Fatal("exact preview changed the installation")
+		}
+	})
+
+	for _, tc := range []struct{ name, scenario string }{
+		{"different remote candidate", "preview"},
+		{"no remote candidate", "absent"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, launch := previewFixture(t, binary, "registered")
+			before := previewTree(t, home)
+			blocker := ""
+			if !supportsActivation {
+				blocker = "unsupported_build"
+			}
+			human, result, wantExit := previewExpected("registered", "v0.3.0", "preview", "update_available", "managed", "v0.3.0", blocker)
+			human = strings.Replace(human, "A new version of SkeleFoo is available.", "The requested release's availability is unverified.", 1)
+			human = strings.Replace(human, "Latest: v0.4.0\nRelease: https://github.com/pablobernardo/skelefoo/releases/tag/v0.4.0\n", "Target: v0.3.1\n", 1)
+			result = `{"status":"target_unverified","current_version":"v0.3.0","channel":"stable","requested_version":"v0.3.1",` + result[strings.Index(result, `"installation"`):]
+			result = strings.Replace(result, `["artifact_integrity_and_authenticity"`, `["release_availability","artifact_integrity_and_authenticity"`, 1)
+			probeUpdateAt(t, home, launch, "v0.3.0", tc.scenario, "update --dry-run --to v0.3.1", wantExit, human, "")
+			probeUpdateAt(t, home, launch, "v0.3.0", tc.scenario, "update --dry-run --to v0.3.1 --format json", wantExit,
+				`{"api_version":"v1","command":"update","ok":true,"result":`+result+`}`, "")
+			if after := previewTree(t, home); !reflect.DeepEqual(before, after) {
+				t.Fatal("unverified target preview changed the installation")
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name, version, installation, blocker string
+		implicit                             bool
+	}{
+		{"explicit retained newer", "v0.3.0", "managed", "", false},
+		{"implicit retained newer", "v0.3.0", "managed", "", true},
+		{"stale running version", "v0.2.0", "inconsistent", "active_version_mismatch", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, launch := previewFixture(t, binary, "retained newer")
+			before := previewTree(t, home)
+			blocker := tc.blocker
+			if blocker == "" && !supportsActivation {
+				blocker = "unsupported_build"
+			}
+			human := "The target version is retained locally.\nRunning: " + tc.version + "\nChannel: stable\n"
+			args, scenario := "update --dry-run --to v0.4.0", "offline"
+			targetFields := `"requested_version":"v0.4.0"`
+			if tc.implicit {
+				args, scenario = "update --dry-run", "preview"
+				human += "Latest: v0.4.0\nRelease: https://github.com/pablobernardo/skelefoo/releases/tag/v0.4.0\n"
+				targetFields = fmt.Sprintf(`"latest_version":"v0.4.0","release_url":"https://github.com/pablobernardo/skelefoo/releases/tag/v0.4.0","asset_name":"skelefoo_v0.4.0_%s_%s.tar.gz"`, runtime.GOOS, runtime.GOARCH)
+			}
+			human += "Target: v0.4.0\n"
+			if tc.installation == "managed" {
+				human += "Installation: Recognized versioned layout\n"
+			} else {
+				human += "Installation: Inconsistent versioned layout\n"
+			}
+			human += "Active layout version: \"v0.3.0\"\nManagement: Registered installation\nPrevious version: v0.4.0\n"
+			application, actions, blockers, pending, exit := "conditional", `["reactivate_retained_version","retain_former_active_version"]`, `[]`,
+				`["retained_release_authenticity_and_integrity","write_authorization","installation_revalidation"]`, 0
+			if blocker == "" {
+				human += "Applicability: Conditional\nWould: Reactivate the retained version using Rollback and retain the formerly active version.\n"
+				human += "Not verified: Authenticity and integrity of both releases, write authorization and installation state at execution time.\n"
+			} else {
+				application, actions, blockers, pending, exit = "blocked", `[]`, fmt.Sprintf(`[%q]`, blocker), `[]`, 2
+				reason := "The active link, running executable and reported version do not agree."
+				if blocker == "unsupported_build" {
+					reason = "Automatic updates require a macOS ARM64 build with cgo."
+				}
+				human += "Applicability: Blocked\nBlocker: " + reason + "\n"
+			}
+			human += "Preview only. No files written or artifacts downloaded.\n"
+			result := fmt.Sprintf(`{"status":"retained_target","current_version":%q,"channel":"stable",%s,"installation":%q,"active_version":"v0.3.0","management_status":"registered","previous_version":"v0.4.0","applicability":%q,"actions":%s,"blockers":%s,"pending_checks":%s}`,
+				tc.version, targetFields, tc.installation, application, actions, blockers, pending)
+			probeUpdateAt(t, home, launch, tc.version, scenario, args, exit, human, "")
+			probeUpdateAt(t, home, launch, tc.version, scenario, args+" --format json", exit,
+				`{"api_version":"v1","command":"update","ok":true,"result":`+result+`}`, "")
+			if after := previewTree(t, home); !reflect.DeepEqual(before, after) {
+				t.Fatal("retained preview changed the installation")
+			}
+		})
 	}
 }
 
@@ -338,7 +460,7 @@ func previewFixture(t *testing.T, binary []byte, layout string) (home, launch st
 		if layout == "mixed" {
 			requireFixture(t, os.WriteFile(filepath.Join(state, "installation.json"), []byte("{}"), 0600))
 		}
-	case "old record", "registered mismatch", "registered", "previous", "pending", "broken record", "unreadable":
+	case "old record", "registered mismatch", "registered", "previous", "retained newer", "pending", "broken record", "unreadable":
 		root := filepath.Dir(versions)
 		target = filepath.Join(root, "current", "skelefoo")
 		requireFixture(t, os.Symlink("versions/v0.3.0", filepath.Dir(target)))
@@ -346,11 +468,15 @@ func previewFixture(t *testing.T, binary []byte, layout string) (home, launch st
 		requireFixture(t, os.Mkdir(state, 0700))
 		record := fmt.Sprintf(`{"schema":2,"product":"skelefoo","home":%q,"launcher":%q,"executable":"skelefoo","active":"v0.3.0"`, root, entry)
 		switch layout {
-		case "previous":
-			old := filepath.Join(versions, "v0.2.0")
+		case "previous", "retained newer":
+			tag := "v0.2.0"
+			if layout == "retained newer" {
+				tag = "v0.4.0"
+			}
+			old := filepath.Join(versions, tag)
 			requireFixture(t, os.Mkdir(old, 0700))
 			requireFixture(t, os.WriteFile(filepath.Join(old, "skelefoo"), binary, 0700))
-			record += `,"previous":"v0.2.0"`
+			record += fmt.Sprintf(`,"previous":%q`, tag)
 		case "pending":
 			record += `,"pending":"v0.4.0"`
 		case "old record":

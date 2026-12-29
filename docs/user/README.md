@@ -284,6 +284,31 @@ A preview downloads no artifacts, creates no directories, changes no links and
 stores no update state. A `dev` build skips both the remote query and installation
 inspection. The two update modes cannot be combined.
 
+`--check` still reports the highest stable release. The preview instead selects
+the highest newer stable release with the exact uploaded archive for this
+platform. If the newest release conclusively lacks that archive, a lower,
+still-newer release may be selected. For that preview, `Latest` and
+`latest_version` refer to the selected candidate, not necessarily the newest
+stable release. If discovery conclusively finds no candidate, the preview
+still uses the existing check results to distinguish up-to-date, ahead, or a
+missing archive. This reporting step cannot select a target. Incomplete
+discovery fails rather than trying another candidate.
+
+This checkout also supports an exact newer target:
+
+```sh
+skelefoo update --dry-run --to vX.Y.Z
+```
+
+Replace `vX.Y.Z` with a stable tag such as `v1.2.3`. Reinstalling the running
+version and downgrading are rejected, even if the requested version is retained.
+For a remote target, the published engine only returns the highest eligible
+tag; it cannot look up an arbitrary exact tag read-only. If it returns a
+different tag or finds no candidate, the preview still evaluates the requested
+target, but shows its availability as unverified. It makes no claim that the
+release exists and never substitutes another tag. Discovery errors still fail
+the request.
+
 | Installation | What the preview reports |
 | --- | --- |
 | `managed` | Recognized versioned layout on macOS or Linux. Check management status separately; recognition is not authorization. |
@@ -304,13 +329,20 @@ The preview distinguishes three management states:
   The last confirmed version may differ from the effective executable.
   No update is proposed, even if the running build is up to date.
 
-Only a newer release with a registered, matching installation, a vacant
-destination, a compatible registration and a macOS ARM64 build with cgo
-can yield a **conditional** plan. A first registration needs no previous version.
+Only a registered, matching installation with a compatible registration
+and a macOS ARM64 build with cgo can yield a **conditional** plan. A remote
+update needs a vacant destination; it does not need a previous version.
 On supported builds an older read-only registration blocks the plan with
-`incompatible_registration`.
-Other builds report `unsupported_build` for that update. Inspection alone cannot
-establish eligibility to write, verify the release or authorize activation.
+`incompatible_registration`. Other builds report `unsupported_build`.
+
+If a newer target matches the exact retained tag, the preview describes
+reactivation via the engine's reversible `Rollback` operation rather than
+downloading that release again. An explicit matching `--to` stays offline;
+without `--to`, discovery first selects the target. Reactivation would swap
+the active and retained versions. A stale running identity, incompatible
+registration or pending transition still blocks the plan. Inspection does not
+verify either release, establish eligibility to write or authorize activation.
+No update or rollback execution is exposed by this command.
 
 JSON v1 retains `current_version` (running build), `installation`, `applicability`
 (`not_applicable`, `blocked` or `conditional`), `actions`, `blockers` and
@@ -318,12 +350,23 @@ JSON v1 retains `current_version` (running build), `installation`, `applicabilit
 registration, not the running binary's identity. `active_version` describes
 the observed active layout. Pending transitions report `confirmed_version`
 instead when known. `previous_version` is the recorded previous tag, not
-a guarantee of recoverability.
+a guarantee of recoverability. Only explicit `--to` previews include
+`requested_version`. An unverified target reports `status: "target_unverified"`,
+omits remote release fields and includes `release_availability` in the pending
+checks if the plan is conditional.
+
+A retained target reports `status: "retained_target"`. Implicit selection
+keeps the discovered release metadata; explicit offline selection does not
+add remote release fields. The conditional plan uses `reactivate_retained_version`
+and `retain_former_active_version`; both releases would still require
+authenticity and integrity checks.
 
 Only conditional plans list actions and pending checks. Blocked previews
 exit 2 with `ok: true`, including inconsistent layouts and occupied destinations
-(even dangling links). Other completed previews exit 0. Release or registration
-inspection errors exit 1 (`update.check-failed`); usage errors exit 3.
+(even dangling links). Other completed previews exit 0, including an unverified
+target if local checks allow a conditional plan. Discovery or registration
+inspection errors and non-newer exact targets exit 1 (`update.check-failed`);
+usage errors exit 3.
 
 ### Read engineering guides offline
 

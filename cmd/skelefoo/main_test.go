@@ -160,7 +160,7 @@ const jsonHelp = `{
       ]},
       {"name":"guides list","summary":"List guides and editorial status.","usage":"guides list"},
       {"name":"guides show","summary":"Read one guide as Markdown.","usage":"guides show <guide>"},
-      {"name":"update","summary":"Check stable releases on GitHub or preview an update.","usage":"update (--check | --dry-run)","options":[{"name":"--check","description":"Check only; never download or install."},{"name":"--dry-run","description":"Preview applicability and planned actions; never write files."}]},
+      {"name":"update","summary":"Check stable releases on GitHub or preview an update.","usage":"update (--check | --dry-run [--to vX.Y.Z])","options":[{"name":"--check","description":"Check only; never download or install."},{"name":"--dry-run","description":"Preview applicability and planned actions; never write files."},{"name":"--to","description":"Preview an exact newer stable version (requires --dry-run)."}]},
       {"name":"init","summary":"Generate a standalone Go CLI project at a new path under a local parent under exclusive control (macOS ARM64 only).","usage":"init <destination> --profile go-cli --name <name> --id <id> --module <path> [--dry-run]","options":[
         {"name":"--profile","description":"Project profile; go-cli is required."}, {"name":"--name","description":"Project display name; required."},
         {"name":"--id","description":"Product ID; required."}, {"name":"--module","description":"Go module path; required."},

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 
 const updateHelp = `SkeleFoo dev  /  update
   skelefoo update --check
-  skelefoo update --dry-run
+  skelefoo update --dry-run [--to vX.Y.Z]
 Check stable releases on GitHub or preview an update.
 Choose one mode. Development builds skip the network.
 No files downloaded or installed.
@@ -23,6 +24,7 @@ No files downloaded or installed.
 Options
   --check         Check only; never download or install.
   --dry-run       Preview applicability and planned actions; never write files.
+  --to            Preview an exact newer stable version (requires --dry-run).
   --help          Show help without writing.
   --format        human (default) or json. Specify once.
 
@@ -36,33 +38,37 @@ func testAsset() string {
 	return "skelefoo_v0.2.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
 }
 
-// Exercise the CLI streams and exit codes in a child with a stub for Check.
+// Exercise the CLI streams and exit codes in a child with discovery stubs.
 func TestUpdateProcess(t *testing.T) {
 	if len(os.Args) < 6 || os.Args[2] != "--" {
 		return
 	}
 	version = os.Args[3]
 	scenario := os.Args[4]
-	calls, badConfig := 0, false
+	calls, badConfig := "", false
+	validate := func(cfg skeleupdate.Config, tag string) bool {
+		wantAsset := fmt.Sprintf("skelefoo_%s_%s_%s.tar.gz", tag, runtime.GOOS, runtime.GOARCH)
+		ok := cfg.Owner == "pablobernardo" && cfg.Repository == "skelefoo" && cfg.CurrentVersion == os.Args[3] &&
+			cfg.AssetName != nil && cfg.AssetName(tag) == wantAsset
+		badConfig = badConfig || !ok
+		return ok
+	}
 	check := func(_ context.Context, cfg skeleupdate.Config) (skeleupdate.Result, error) {
-		calls++
+		calls += "C"
 		tag := "v0.2.0"
 		switch scenario {
-		case "preview":
+		case "changed":
 			tag = "v0.4.0"
 		case "current":
 			tag = "v0.3.0"
 		}
-		wantAsset := fmt.Sprintf("skelefoo_%s_%s_%s.tar.gz", tag, runtime.GOOS, runtime.GOARCH)
-		if cfg.Owner != "pablobernardo" || cfg.Repository != "skelefoo" || cfg.CurrentVersion != os.Args[3] ||
-			cfg.AssetName == nil || cfg.AssetName(tag) != wantAsset {
-			badConfig = true
+		if !validate(cfg, tag) {
 			return skeleupdate.Result{}, skeleupdate.ErrInvalidConfig
 		}
 		result := skeleupdate.Result{CurrentVersion: cfg.CurrentVersion, LatestVersion: tag}
 		switch scenario {
-		case "upgrade", "preview":
-			result.Status, result.AssetName = skeleupdate.UpdateAvailable, wantAsset
+		case "upgrade", "changed":
+			result.Status, result.AssetName = skeleupdate.UpdateAvailable, cfg.AssetName(tag)
 		case "equal", "current":
 			result.Status = skeleupdate.UpToDate
 		case "ahead":
@@ -80,13 +86,38 @@ func TestUpdateProcess(t *testing.T) {
 		}
 		return result, nil
 	}
-	code := run(os.Args[5:], check)
-	want := 1
-	if scenario == "offline" {
-		want = 0
+	find := func(_ context.Context, cfg skeleupdate.Config) (string, error) {
+		calls += "F"
+		// Discovery may ask for names for different releases before selecting.
+		if !validate(cfg, "v0.5.0") || !validate(cfg, "v0.4.0") {
+			return "", skeleupdate.ErrInvalidConfig
+		}
+		switch scenario {
+		case "preview":
+			return "v0.4.0", nil
+		case "incomplete":
+			return "", skeleupdate.ErrIncompleteDiscovery
+		case "find-timeout":
+			return "", errors.Join(skeleupdate.ErrIncompleteDiscovery, context.DeadlineExceeded)
+		case "failure":
+			return "", errors.New("release discovery failed")
+		}
+		return "", nil
+	}
+	args := os.Args[5:]
+	code := run(args, check, find)
+	want := "C"
+	switch {
+	case scenario == "offline":
+		want = ""
+	case slices.Contains(args, "--dry-run"):
+		want = "F"
+		if scenario == "current" || scenario == "ahead" || scenario == "missing" || scenario == "changed" {
+			want = "FC"
+		}
 	}
 	if calls != want || badConfig {
-		fmt.Fprintf(os.Stderr, "Check calls: %d, want %d (invalid configuration: %t)", calls, want, badConfig)
+		fmt.Fprintf(os.Stderr, "Discovery calls: %q, want %q (invalid configuration: %t)", calls, want, badConfig)
 		os.Exit(99)
 	}
 	os.Exit(code)
