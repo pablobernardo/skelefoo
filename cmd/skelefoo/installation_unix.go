@@ -177,7 +177,9 @@ func (p *updatePreviewResult) inspectVersioned(home, exe, entry, root, current, 
 		}
 		p.ManagementStatus = "legacy"
 	}
-	if destination != "" {
+	// A reactivation target is already present by design. Staging still
+	// requires a vacant destination.
+	if destination != "" && !p.hasRetainedTarget(destination) {
 		if !isVersionComponent(destination) {
 			return "inconsistent", tag, "layout_unverified"
 		}

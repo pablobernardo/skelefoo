@@ -131,7 +131,7 @@ No-cgo binaries retain the existing CLI commands but cannot enroll or recover.
 
 SkeleFoo chooses the release tag and archive name, locates local materials,
 obtains consent and prepares missing parent directories. The published
-[SkeleUpdate v0.5.0 engine](https://github.com/pablobernardo/skeleupdate/blob/v0.5.0/README.md#enroll-from-local-release-materials)
+[SkeleUpdate v0.6.0 engine](https://github.com/pablobernardo/skeleupdate/blob/v0.6.0/README.md#enroll-from-local-release-materials)
 owns authentication, managed extraction, exclusive first publication,
 activation, registration and recovery. Use `InspectInstallation` to observe
 state after an operation, including errors; never edit the administrative
@@ -152,7 +152,7 @@ with the synthetic public identity substituted for production trust.
 
 This procedure was exercised with disposable fixtures, not a production
 identity. It does not authenticate existing releases. See the shared
-[SkeleUpdate v0.5.0 contract](https://github.com/pablobernardo/skeleupdate/blob/v0.5.0/README.md#authenticate-a-release).
+[SkeleUpdate v0.6.0 contract](https://github.com/pablobernardo/skeleupdate/blob/v0.6.0/README.md#authenticate-a-release).
 [Minisign 2.0.1](https://github.com/jedisct1/minisign/releases/tag/2.0.1)
 defaults to SLH-DSA. Select Ed25519 explicitly; use modern prehashed signatures
 (`ED`), never legacy `-l`. Minisign is not an end-user runtime dependency.
@@ -243,29 +243,53 @@ using the absolute path to your build. A passing preview on another platform doe
 
 Both update modes return `not_comparable` for the default `dev` build, without
 contacting GitHub. Only a valid explicit update request on a versioned build
-can query GitHub. The CLI passes `skeleupdate.Check` to its dispatcher; CLI tests
-pass a stub in isolated child processes and assert the check count and inputs.
-No test request reaches GitHub, and the HTTP transport stays unchanged.
+can query GitHub. The CLI passes `skeleupdate.Check` and `skeleupdate.FindUpdate`
+to its dispatcher; tests inject stubs in isolated child processes and assert the
+call order and inputs. No test request reaches GitHub.
 
 [update.go](../../cmd/skelefoo/update.go) supplies the repository and the exact
-`skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. SkeleUpdate v0.5.0 owns stable
-release selection, pagination and the ten-second deadline. Keep the published
-module pinned; do not use local replacements.
+`skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. The published SkeleUpdate v0.6.0
+owns stable release selection and pagination. Keep it pinned; do not use local
+replacements. `FindUpdate` and `Check` each have an internal ten-second lookup
+limit. The preview forwards the caller's context to both, so cancellation and
+any earlier deadline still apply. Only a conclusive empty result for a preview
+without `--to` permits a classification-only `Check`. When both calls run, their
+lookup time can total about twenty seconds. A candidate reported by that later
+`Check` is not accepted; the two observations disagree.
+
+`FindUpdate` returns the highest eligible tag, not the availability of an
+arbitrary exact release. Do not filter its asset callback to simulate exact
+discovery or use download APIs to fill the gap. A non-retained `--to` is
+confirmed by discovery metadata only when the returned tag matches verbatim.
+A different tag or a conclusive empty result leaves the requested target
+unverified, without substituting a tag or attaching release metadata.
+An `ErrIncompleteDiscovery` result is a failure, even if it also wraps a
+timeout or rate-limit error.
 
 [The preview](../../cmd/skelefoo/update_preview.go) adds product-specific
 applicability to discovery. On macOS and Linux,
 [installation inspection](../../cmd/skelefoo/installation_unix.go) walks
 directories without following links and checks the active link by its literal
 target. SkeleUpdate's `InspectForUpdate` returns registration, confirmed tags
-and administrative compatibility in one observation. The previous tag is
-informational only. Platform support and executable identity are separate checks.
-The preview does not read archive or Homebrew receipt contents. Ownership and mode checks
-are structural only; they do not prove permission to update or eliminate the
-need to recheck state before any future write.
+and administrative compatibility in one observation. When the selected newer
+target matches the retained tag verbatim, explicit and implicit previews
+describe a conditional `Rollback` plan if local policy permits. An explicit retained target needs no
+network; an implicitly selected retained target keeps the metadata from
+`FindUpdate`. The preview does not authenticate either release or write.
+Platform support and executable identity are separate checks. The preview does
+not read archive or Homebrew receipt contents.
 
-`TestUpdatePreviewCLI` exercises both streams and exit codes through a copy
-of the CLI test binary in an isolated home, and compares the fixture before
-and after each invocation. To reproduce a stream, build the test binary with
+A future execution path must obtain authorization and use the exact approved
+tags with `Update` or `Rollback`. For an unverified remote target, `Update`
+must validate that exact target or fail. `Update` checks the active tag under lock
+(`ErrActiveChanged`) and can reject an ineligible installation
+(`ErrUpdateUnavailable`); `Rollback` verifies the exact approved pair. None of
+these guarantees comes from preview. Do not retry with a different tag or switch
+operations after a failure.
+
+`TestUpdatePreviewCLI` and `TestUpdateExactPreviewCLI` exercise both streams
+and exit codes through a copy of the CLI test binary in an isolated home, and
+compare the fixture before and after the invocations. To reproduce a stream, build the test binary with
 `GOTOOLCHAIN=local GOPROXY=off go test -c -o "$OUT/skelefoo.test" ./cmd/skelefoo`,
 with `OUT` an empty private temporary directory. Copy it to
 `$FIXTURE/.skele/foo/versions/v0.3.0/skelefoo`, add regular files named

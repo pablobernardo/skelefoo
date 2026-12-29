@@ -1,7 +1,7 @@
 aead.dev/minisign v0.4.0 h1:MVakwq8IVnEDCSBNNyRBD/prP8aXL8zGe/OlNVkVoyM=
 aead.dev/minisign v0.4.0/go.mod h1:Zv4NCjWb8KOUMZA+if+kQbNaaZUXiMZrbx3/j2L4msc=
-github.com/pablobernardo/skeleupdate v0.5.0 h1:szZFW0cf8RG86jsUNhFL6h0sAGrr7HJNi+NqM+5Mytg=
-github.com/pablobernardo/skeleupdate v0.5.0/go.mod h1:OQlrk7/N3QPMzPyCocPrPhWObHYWyGDB11FamEvxBGg=
+github.com/pablobernardo/skeleupdate v0.6.0 h1:Uk0urNDdzLDyGY3NBzJZVro7ZxDY0XaPWlzcqTieb68=
+github.com/pablobernardo/skeleupdate v0.6.0/go.mod h1:OQlrk7/N3QPMzPyCocPrPhWObHYWyGDB11FamEvxBGg=
 go.yaml.in/yaml/v4 v4.0.0 h1:/LG1pNO84Z4l603j/xMn69CcS5OYhMQ/f7l2LoQUGuw=
 go.yaml.in/yaml/v4 v4.0.0/go.mod h1:aZqd9kCMsGL7AuUv/m/PvWLdg5sjJsZ4oHDEnfPPfY0=
 golang.org/x/crypto v0.62.0 h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=

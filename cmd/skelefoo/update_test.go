@@ -7,15 +7,18 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/pablobernardo/skeleupdate"
 )
 
 const updateHelp = `SkeleFoo dev  /  update
   skelefoo update --check
-  skelefoo update --dry-run
+  skelefoo update --dry-run [--to vX.Y.Z]
 Check stable releases on GitHub or preview an update.
 Choose one mode. Development builds skip the network.
 No files downloaded or installed.
@@ -23,6 +26,7 @@ No files downloaded or installed.
 Options
   --check         Check only; never download or install.
   --dry-run       Preview applicability and planned actions; never write files.
+  --to            Preview an exact newer stable version (requires --dry-run).
   --help          Show help without writing.
   --format        human (default) or json. Specify once.
 
@@ -36,34 +40,45 @@ func testAsset() string {
 	return "skelefoo_v0.2.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
 }
 
-// Exercise the CLI streams and exit codes in a child with a stub for Check.
+// Exercise the CLI streams and exit codes in a child with discovery stubs.
 func TestUpdateProcess(t *testing.T) {
 	if len(os.Args) < 6 || os.Args[2] != "--" {
 		return
 	}
 	version = os.Args[3]
 	scenario := os.Args[4]
-	calls, badConfig := 0, false
-	check := func(_ context.Context, cfg skeleupdate.Config) (skeleupdate.Result, error) {
-		calls++
+	calls, badConfig := "", false
+	var cancelCaller context.CancelFunc
+	validate := func(cfg skeleupdate.Config, tag string) bool {
+		wantAsset := fmt.Sprintf("skelefoo_%s_%s_%s.tar.gz", tag, runtime.GOOS, runtime.GOARCH)
+		ok := cfg.Owner == "pablobernardo" && cfg.Repository == "skelefoo" && cfg.CurrentVersion == os.Args[3] &&
+			cfg.AssetName != nil && cfg.AssetName(tag) == wantAsset
+		badConfig = badConfig || !ok
+		return ok
+	}
+	check := func(ctx context.Context, cfg skeleupdate.Config) (skeleupdate.Result, error) {
+		calls += "C"
 		tag := "v0.2.0"
 		switch scenario {
-		case "preview":
+		case "changed":
 			tag = "v0.4.0"
-		case "current":
+		case "current", "budget", "caller-cancel":
 			tag = "v0.3.0"
 		}
-		wantAsset := fmt.Sprintf("skelefoo_%s_%s_%s.tar.gz", tag, runtime.GOOS, runtime.GOARCH)
-		if cfg.Owner != "pablobernardo" || cfg.Repository != "skelefoo" || cfg.CurrentVersion != os.Args[3] ||
-			cfg.AssetName == nil || cfg.AssetName(tag) != wantAsset {
-			badConfig = true
+		if !validate(cfg, tag) {
 			return skeleupdate.Result{}, skeleupdate.ErrInvalidConfig
+		}
+		if scenario == "budget" {
+			time.Sleep(2 * time.Second)
+		}
+		if err := ctx.Err(); err != nil {
+			return skeleupdate.Result{}, err
 		}
 		result := skeleupdate.Result{CurrentVersion: cfg.CurrentVersion, LatestVersion: tag}
 		switch scenario {
-		case "upgrade", "preview":
-			result.Status, result.AssetName = skeleupdate.UpdateAvailable, wantAsset
-		case "equal", "current":
+		case "upgrade", "changed":
+			result.Status, result.AssetName = skeleupdate.UpdateAvailable, cfg.AssetName(tag)
+		case "equal", "current", "budget", "caller-cancel":
 			result.Status = skeleupdate.UpToDate
 		case "ahead":
 			result.Status = skeleupdate.Ahead
@@ -80,13 +95,66 @@ func TestUpdateProcess(t *testing.T) {
 		}
 		return result, nil
 	}
-	code := run(os.Args[5:], check)
-	want := 1
-	if scenario == "offline" {
-		want = 0
+	find := func(ctx context.Context, cfg skeleupdate.Config) (string, error) {
+		calls += "F"
+		// Discovery may ask for names for different releases before selecting.
+		if !validate(cfg, "v0.5.0") || !validate(cfg, "v0.4.0") {
+			return "", skeleupdate.ErrInvalidConfig
+		}
+		switch scenario {
+		case "budget":
+			time.Sleep(9 * time.Second)
+		case "caller-deadline":
+			time.Sleep(2 * time.Second)
+		case "caller-cancel":
+			// Discovery completed just as the caller canceled; Check must observe it.
+			cancelCaller()
+			return "", nil
+		case "preview":
+			return "v0.4.0", nil
+		case "incomplete":
+			return "", skeleupdate.ErrIncompleteDiscovery
+		case "find-timeout":
+			return "", errors.Join(skeleupdate.ErrIncompleteDiscovery, context.DeadlineExceeded)
+		case "failure":
+			return "", errors.New("release discovery failed")
+		}
+		return "", ctx.Err()
+	}
+	args := os.Args[5:]
+	var code int
+	invoke := func(t *testing.T) {
+		ctx := t.Context()
+		switch scenario {
+		case "caller-deadline":
+			deadlineCtx, cancel := context.WithTimeout(ctx, time.Second)
+			defer cancel()
+			ctx = deadlineCtx
+		case "caller-cancel":
+			ctx, cancelCaller = context.WithCancel(ctx)
+			defer cancelCaller()
+		}
+		code = run(ctx, args, check, find)
+	}
+	if scenario == "budget" || scenario == "caller-deadline" {
+		// Advance discovery and check deadlines without waiting in real time.
+		synctest.Test(t, invoke)
+	} else {
+		invoke(t)
+	}
+	want := "C"
+	switch {
+	case scenario == "offline":
+		want = ""
+	case slices.Contains(args, "--dry-run"):
+		want = "F"
+		switch scenario {
+		case "current", "ahead", "missing", "changed", "budget", "caller-cancel":
+			want = "FC"
+		}
 	}
 	if calls != want || badConfig {
-		fmt.Fprintf(os.Stderr, "Check calls: %d, want %d (invalid configuration: %t)", calls, want, badConfig)
+		fmt.Fprintf(os.Stderr, "Discovery calls: %q, want %q (invalid configuration: %t)", calls, want, badConfig)
 		os.Exit(99)
 	}
 	os.Exit(code)
