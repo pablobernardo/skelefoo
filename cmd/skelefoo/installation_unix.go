@@ -4,15 +4,17 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/pablobernardo/skeleupdate"
 	"golang.org/x/sys/unix"
 )
 
-func inspectInstallation(current, destination string) (state, activeVersion, blocker string) {
+func (p *updatePreviewResult) inspectInstallation(current, destination string) (state, activeVersion, blocker string) {
 	exe, err := os.Executable()
 	if err != nil || !filepath.IsAbs(exe) || exe != filepath.Clean(exe) {
 		return "portable", "", ""
@@ -24,7 +26,7 @@ func inspectInstallation(current, destination string) (state, activeVersion, blo
 		root := filepath.Join(home, ".skele/foo")
 		var verifiedAlias bool
 		if exe == entry || strings.HasPrefix(exe, root+"/") || invokedFromEntry(exe, entry, &verifiedAlias) {
-			return inspectVersioned(home, exe, entry, root, current, destination, verifiedAlias)
+			return p.inspectVersioned(home, exe, entry, root, current, destination, verifiedAlias)
 		}
 	}
 	if hasHomebrewReceipt(exe) || hasHomebrewBinLink(exe) {
@@ -82,7 +84,7 @@ func sameDirectory(path, other string) bool {
 	return err == nil && os.SameFile(dir, otherDir)
 }
 
-func inspectVersioned(home, exe, entry, root, current, destination string, verifiedAlias bool) (state, activeVersion, blocker string) {
+func (p *updatePreviewResult) inspectVersioned(home, exe, entry, root, current, destination string, verifiedAlias bool) (state, activeVersion, blocker string) {
 	homeFD, err := openAbsoluteDir(home)
 	if err != nil {
 		return "inconsistent", "", "layout_unverified"
@@ -92,11 +94,29 @@ func inspectVersioned(home, exe, entry, root, current, destination string, verif
 	if unix.Fstat(homeFD, &info) != nil || !ownedInstallEntry(info) {
 		return "inconsistent", "", "layout_unverified"
 	}
-	bin, err := openInstallDirs(homeFD, true, ".local", "bin")
-	if err != nil {
+	// Initial publication may need recovery before the launcher exists.
+	bin, binErr := openInstallDirs(homeFD, true, ".local", "bin")
+	if binErr == nil {
+		defer unix.Close(bin)
+	} else if binErr != unix.ENOENT {
 		return "inconsistent", "", "layout_unverified"
 	}
-	defer unix.Close(bin)
+	admin, compatible, inspectErr := skeleupdate.InspectForUpdate(skeleupdate.InspectConfig{
+		Product: repository, Executable: "skelefoo", Home: root, Launcher: entry,
+	})
+	if inspectErr != nil {
+		p.inspectionError = inspectErr
+		return "inconsistent", "", ""
+	}
+	if admin.Status == skeleupdate.RecoveryRequired {
+		p.ManagementStatus = "recovery_required"
+		p.ConfirmedVersion = admin.ActiveTag
+		p.PreviousVersion = admin.PreviousTag
+		return "managed", "", "recovery_required"
+	}
+	if binErr != nil {
+		return "inconsistent", "", "layout_unverified"
+	}
 	info, err = installStat(bin, "skelefoo")
 	if err == nil && info.Mode&unix.S_IFMT == unix.S_IFREG && (exe == entry || verifiedAlias) {
 		return "portable", "", ""
@@ -112,6 +132,19 @@ func inspectVersioned(home, exe, entry, root, current, destination string, verif
 		return "inconsistent", "", "unexpected_active_link"
 	}
 	link := string(target[:n])
+	registered := admin.Status == skeleupdate.Managed
+	currentLink := filepath.Join(root, "current", "skelefoo")
+	if registered {
+		if link != currentLink {
+			return "inconsistent", "", "unexpected_active_link"
+		}
+		p.ManagementStatus = "registered"
+		p.updateCompatible = compatible
+		p.PreviousVersion = admin.PreviousTag
+		link = filepath.Join(versions, admin.ActiveTag, "skelefoo")
+	} else if link == currentLink {
+		return "inconsistent", "", "layout_unverified"
+	}
 	tag, hasPrefix := strings.CutPrefix(link, versions+"/")
 	tag, hasSuffix := strings.CutSuffix(tag, "/skelefoo")
 	if !hasPrefix || !hasSuffix || !isVersionComponent(tag) {
@@ -134,8 +167,15 @@ func inspectVersioned(home, exe, entry, root, current, destination string, verif
 			return "inconsistent", "", "layout_unverified"
 		}
 	}
-	if tag != current || exe != entry && exe != link && !verifiedAlias {
+	if tag != current || exe != entry && exe != link && !(registered && exe == currentLink) && !verifiedAlias {
 		return "inconsistent", tag, "active_version_mismatch"
+	}
+	if !registered {
+		// A direct historical launcher must not mask a damaged registration.
+		if _, err := os.Lstat(filepath.Join(root, "current")); !os.IsNotExist(err) || !emptyOrMissingState(root) {
+			return "inconsistent", tag, "layout_unverified"
+		}
+		p.ManagementStatus = "legacy"
 	}
 	if destination != "" {
 		if !isVersionComponent(destination) {
@@ -148,6 +188,20 @@ func inspectVersioned(home, exe, entry, root, current, destination string, verif
 		}
 	}
 	return "managed", tag, ""
+}
+
+// An empty directory alone is not evidence of registration. Never follow
+// a link or read the contents of any administrative file.
+func emptyOrMissingState(root string) bool {
+	path := filepath.Join(root, "state")
+	fd, err := openAbsoluteDir(path)
+	if err != nil {
+		return errors.Is(err, unix.ENOENT)
+	}
+	dir := os.NewFile(uintptr(fd), path)
+	defer dir.Close()
+	_, err = dir.Readdirnames(1)
+	return err == io.EOF
 }
 
 // macOS may report the bin link rather than the Cellar executable.

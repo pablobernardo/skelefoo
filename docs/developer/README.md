@@ -59,7 +59,7 @@ pass a stub in isolated child processes and assert the check count and inputs.
 No test request reaches GitHub, and the HTTP transport stays unchanged.
 
 [update.go](../../cmd/skelefoo/update.go) supplies the repository and the exact
-`skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. SkeleUpdate v0.3.0 owns stable
+`skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. SkeleUpdate v0.4.0 owns stable
 release selection, pagination and the ten-second deadline. Keep the published
 module pinned; do not use local replacements.
 
@@ -67,7 +67,10 @@ module pinned; do not use local replacements.
 applicability to discovery. On macOS and Linux,
 [installation inspection](../../cmd/skelefoo/installation_unix.go) walks
 directories without following links and checks the active link by its literal
-target. It does not read archive or receipt contents. Ownership and mode checks
+target. SkeleUpdate's `InspectForUpdate` returns registration, confirmed tags
+and administrative compatibility in one observation. The previous tag is
+informational only. Platform support and executable identity are separate checks.
+The preview does not read archive or Homebrew receipt contents. Ownership and mode checks
 are structural only; they do not prove permission to update or eliminate the
 need to recheck state before any future write.
 
@@ -86,7 +89,8 @@ HOME="$FIXTURE" "$FIXTURE/.local/bin/skelefoo" -test.run='^TestUpdateProcess$' -
 ```
 
 Append `--format json` for the JSON stream. The stubbed `preview` result
-advertises v0.4.0. Use `current` for v0.3.0, `ahead` for v0.2.0, `failure` for
+advertises v0.4.0. Expect a legacy layout and a migration blocker (exit 2).
+Use `current` for v0.3.0, `ahead` for v0.2.0, `failure` for
 a failed check, or `dev offline` in place of `v0.3.0 preview` to require zero
 Check calls. The invocation parameters are for the test binary only.
 

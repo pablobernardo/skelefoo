@@ -215,29 +215,44 @@ inspection. The two update modes cannot be combined.
 
 | Installation | What the preview reports |
 | --- | --- |
-| `managed` | On macOS and Linux, `~/.local/bin/skelefoo` is a direct absolute link to `~/.skele/foo/versions/<reported-version>/skelefoo`. The running executable agrees with the active version, and the version contains the three regular legal files. The layout must pass ownership and mode checks. |
+| `managed` | Recognized versioned layout on macOS or Linux. Check management status separately; recognition is not authorization. |
 | `portable` | A standalone or unknown executable. No adoption or update plan. |
 | `external` | Positive evidence of an external installation (currently a Homebrew Cellar executable path with a regular installation receipt). Use the external manager; this preview does not authenticate it. |
 | `development` | No comparison or plan for `dev`. |
 | `inconsistent` | The versioned layout is incomplete, cannot be verified or disagrees with the running version. Always a conflict. |
 
-A newer release and a recognized layout with a vacant version destination yield
-a **conditional** plan: stage the new version, switch the active link and retain
-the previous version. Recognition does not grant write authorization. Artifact
-authenticity and integrity, archive contents, write authorization and the
-installation state at execution time remain unverified.
+The preview distinguishes three management states:
 
-JSON v1 keeps the release fields; `current_version` is the running build.
-The preview adds `installation`, `applicability` (`not_applicable`, `blocked`
-or `conditional`), and the code arrays `actions`, `blockers` and `pending_checks`.
-`active_version`, when present, is the directory version observed via a
-structurally verified active link. It can differ from `current_version` and
-does not authenticate the executable. Only a conditional plan lists
-actions and pending checks. An inconsistent installation, or an available
-update blocked by a portable/external installation or an occupied destination
-(including a dangling link), exits 2 with `ok: true` and no actions. All other
-completed previews exit 0. Check and usage failures still exit 1 and 3,
-respectively.
+- **Legacy** (`legacy`): the launcher points directly to a verified version
+  directory. A newer release needs a one-time migration (`migration_required`).
+  Keep the existing installation. This preview does not migrate it.
+- **Registered** (`registered`): the launcher uses the registered current link.
+  The running version, active executable, legal files, ownership and modes must
+  also pass local checks. A mismatch blocks the plan even with a valid record.
+- **Recovery required** (`recovery_required`): preserve the installation.
+  The last confirmed version may differ from the effective executable.
+  No update is proposed, even if the running build is up to date.
+
+Only a newer release with a registered, matching installation, a vacant
+destination, a compatible registration and a macOS ARM64 build with cgo
+can yield a **conditional** plan. A first registration needs no previous version.
+On supported builds an older read-only registration blocks the plan with
+`incompatible_registration`.
+Other builds report `unsupported_build` for that update. Inspection alone cannot
+establish eligibility to write, verify the release or authorize activation.
+
+JSON v1 retains `current_version` (running build), `installation`, `applicability`
+(`not_applicable`, `blocked` or `conditional`), `actions`, `blockers` and
+`pending_checks`. Optional `management_status` describes the layout's
+registration, not the running binary's identity. `active_version` describes
+the observed active layout. Pending transitions report `confirmed_version`
+instead when known. `previous_version` is the recorded previous tag, not
+a guarantee of recoverability.
+
+Only conditional plans list actions and pending checks. Blocked previews
+exit 2 with `ok: true`, including inconsistent layouts and occupied destinations
+(even dangling links). Other completed previews exit 0. Release or registration
+inspection errors exit 1 (`update.check-failed`); usage errors exit 3.
 
 ### Read engineering guides offline
 

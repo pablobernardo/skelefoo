@@ -26,8 +26,20 @@ func TestUpdatePreviewCLI(t *testing.T) {
 		name, installation, blocker string
 		version, scenario, status   string
 	}{
-		{"managed", "managed", "", "v0.3.0", "preview", "update_available"},
-		{"managed alias", "managed", "", "v0.3.0", "preview", "update_available"},
+		{"managed", "managed", "migration_required", "v0.3.0", "preview", "update_available"},
+		{"managed alias", "managed", "migration_required", "v0.3.0", "preview", "update_available"},
+		{"registered mismatch", "inconsistent", "active_version_mismatch", "v0.2.0", "preview", "update_available"},
+		{"empty state", "managed", "", "v0.3.0", "current", "up_to_date"},
+		{"empty state upgrade", "managed", "migration_required", "v0.3.0", "preview", "update_available"},
+		{"mixed", "inconsistent", "layout_unverified", "v0.3.0", "preview", "update_available"},
+		{"registered", "managed", "", "v0.3.0", "preview", "update_available"},
+		{"old record", "managed", "incompatible_registration", "v0.3.0", "preview", "update_available"},
+		{"bad parent", "inconsistent", "layout_unverified", "v0.3.0", "preview", "update_available"},
+		{"previous", "managed", "", "v0.3.0", "preview", "update_available"},
+		{"initial pending", "managed", "recovery_required", "v0.3.0", "preview", "update_available"},
+		{"pending", "managed", "recovery_required", "v0.3.0", "current", "up_to_date"},
+		{"broken record", "inconsistent", "layout_unverified", "v0.3.0", "preview", "update_available"},
+		{"unreadable", "inconsistent", "error", "v0.3.0", "preview", "update_available"},
 		{"current", "managed", "", "v0.3.0", "current", "up_to_date"},
 		{"ahead", "managed", "", "v0.3.0", "ahead", "ahead"},
 		{"portable", "portable", "unmanaged_installation", "v0.3.0", "preview", "update_available"},
@@ -56,17 +68,40 @@ func TestUpdatePreviewCLI(t *testing.T) {
 			before := previewTree(t, home)
 			activeVersion := ""
 			switch {
-			case tc.installation == "managed", tc.name == "inactive executable":
+			case tc.installation == "managed" && tc.blocker != "recovery_required", tc.name == "inactive executable", tc.name == "registered mismatch", tc.name == "mixed":
 				activeVersion = "v0.3.0"
 			case tc.name == "active mismatch":
 				activeVersion = "v0.2.0"
 			}
-			human, result, wantExit := previewExpected(tc.version, tc.scenario, tc.status, tc.installation, activeVersion, tc.blocker)
+			if (tc.name == "registered" || tc.name == "previous" || tc.name == "old record") && !supportsActivation {
+				tc.blocker = "unsupported_build"
+			}
+			human, result, wantExit := previewExpected(tc.name, tc.version, tc.scenario, tc.status, tc.installation, activeVersion, tc.blocker)
 			for _, invocation := range []struct{ args, want string }{
 				{"update --dry-run", human},
 				{"update --dry-run --format json", `{"api_version":"v1","command":"update","ok":true,"result":` + result + `}`},
 			} {
-				probeUpdateAt(t, home, launch, tc.version, tc.scenario, invocation.args, wantExit, invocation.want, "")
+				wantErr := ""
+				if tc.blocker == "error" {
+					wantExit = 1
+					invocation.want = ""
+					wantErr = "Error: Could not inspect the installation.\nNext: skelefoo help update\n"
+					if strings.HasSuffix(invocation.args, "json") {
+						wantErr = ""
+						invocation.want = `{"api_version":"v1","command":"update","ok":false,"error":{"id":"update.check-failed","message":"Could not inspect the installation."}}`
+					}
+				}
+				record := filepath.Join(home, ".skele/foo/state/installation.json")
+				if tc.name == "unreadable" {
+					if os.Geteuid() == 0 {
+						t.Skip("requires ordinary user")
+					}
+					requireFixture(t, os.Chmod(record, 0))
+				}
+				probeUpdateAt(t, home, launch, tc.version, tc.scenario, invocation.args, wantExit, invocation.want, wantErr)
+				if tc.name == "unreadable" {
+					requireFixture(t, os.Chmod(record, 0600))
+				}
 				if after := previewTree(t, home); !reflect.DeepEqual(before, after) {
 					t.Fatalf("preview changed the fixture: before %v; after %v", before, after)
 				}
@@ -161,7 +196,7 @@ func TestUpdatePreviewPATH(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := filepath.Clean(tc.envHome)
 			before := previewTree(t, fixture)
-			human, result, wantExit := previewExpected("v0.3.0", "current", "up_to_date", tc.installation, tc.activeVersion, tc.blocker)
+			human, result, wantExit := previewExpected("", "v0.3.0", "current", "up_to_date", tc.installation, tc.activeVersion, tc.blocker)
 			for _, probe := range []struct {
 				formatArgs []string
 				stdout     string
@@ -281,10 +316,51 @@ func previewFixture(t *testing.T, binary []byte, layout string) (home, launch st
 			requireFixture(t, os.WriteFile(path, []byte(name), 0o644))
 		}
 	}
+	if layout == "initial pending" {
+		root := filepath.Dir(versions)
+		requireFixture(t, os.Symlink("versions/v0.3.0", filepath.Join(root, "current")))
+		requireFixture(t, os.Mkdir(filepath.Join(root, "state"), 0700))
+		record := fmt.Sprintf(`{"schema":2,"product":"skelefoo","home":%q,"launcher":%q,"executable":"skelefoo","active":"","pending":"v0.3.0"}`, root, entry)
+		requireFixture(t, os.WriteFile(filepath.Join(root, "state", "installation.json"), []byte(record), 0600))
+		return home, file
+	}
+	if layout == "bad parent" {
+		requireFixture(t, os.WriteFile(filepath.Join(home, ".local"), []byte("file"), 0600))
+		return home, file
+	}
 	requireFixture(t, os.MkdirAll(filepath.Dir(entry), 0o755))
 	target := file
 	launch = entry
 	switch layout {
+	case "empty state", "empty state upgrade", "mixed":
+		state := filepath.Join(filepath.Dir(versions), "state")
+		requireFixture(t, os.Mkdir(state, 0700))
+		if layout == "mixed" {
+			requireFixture(t, os.WriteFile(filepath.Join(state, "installation.json"), []byte("{}"), 0600))
+		}
+	case "old record", "registered mismatch", "registered", "previous", "pending", "broken record", "unreadable":
+		root := filepath.Dir(versions)
+		target = filepath.Join(root, "current", "skelefoo")
+		requireFixture(t, os.Symlink("versions/v0.3.0", filepath.Dir(target)))
+		state := filepath.Join(root, "state")
+		requireFixture(t, os.Mkdir(state, 0700))
+		record := fmt.Sprintf(`{"schema":2,"product":"skelefoo","home":%q,"launcher":%q,"executable":"skelefoo","active":"v0.3.0"`, root, entry)
+		switch layout {
+		case "previous":
+			old := filepath.Join(versions, "v0.2.0")
+			requireFixture(t, os.Mkdir(old, 0700))
+			requireFixture(t, os.WriteFile(filepath.Join(old, "skelefoo"), binary, 0700))
+			record += `,"previous":"v0.2.0"`
+		case "pending":
+			record += `,"pending":"v0.4.0"`
+		case "old record":
+			record = `{"schema":1,"product":"skelefoo","active":"v0.3.0"`
+		case "broken record":
+			record = "invalid"
+		}
+		path := filepath.Join(state, "installation.json")
+		requireFixture(t, os.WriteFile(path, []byte(record+"}"), 0600))
+
 	case "inactive executable":
 		launch = filepath.Join(versions, "v0.2.0", "skelefoo")
 		requireFixture(t, os.Mkdir(filepath.Dir(launch), 0o755))
@@ -353,7 +429,7 @@ func previewTree(t *testing.T, home string) map[string]string {
 	return state
 }
 
-func previewExpected(ver, scenario, status, installation, activeVersion, blocker string) (human, result string, exit int) {
+func previewExpected(layout, ver, scenario, status, installation, activeVersion, blocker string) (human, result string, exit int) {
 	headline := map[string]string{
 		"update_available": "A new version of SkeleFoo is available.",
 		"up_to_date":       "SkeleFoo is up to date.",
@@ -384,17 +460,41 @@ func previewExpected(ver, scenario, status, installation, activeVersion, blocker
 		human += fmt.Sprintf("Active layout version: %q\n", activeVersion)
 		result += fmt.Sprintf(`,"active_version":%q`, activeVersion)
 	}
+	if installation == "managed" || layout == "registered mismatch" {
+		switch layout {
+		case "old record", "registered mismatch", "registered", "previous":
+			result += `,"management_status":"registered"`
+			human += "Management: Registered installation\n"
+			if layout == "previous" {
+				result += `,"previous_version":"v0.2.0"`
+				human += "Previous version: v0.2.0\n"
+			}
+		case "initial pending":
+			result += `,"management_status":"recovery_required"`
+			human += "Management: Recovery required\n"
+		case "pending":
+			result += `,"management_status":"recovery_required","confirmed_version":"v0.3.0"`
+			human += "Management: Recovery required\nLast confirmed version: v0.3.0\n"
+		default:
+			result += `,"management_status":"legacy"`
+			human += "Management: Legacy installation\n"
+		}
+	}
 	state, actions, blockers, pending := "not_applicable", `[]`, `[]`, `[]`
 	if blocker != "" {
 		state, exit = "blocked", 2
 		blockers = fmt.Sprintf(`[%q]`, blocker)
 		reasons := map[string]string{
-			"unmanaged_installation":  "The executable is not in a recognized versioned installation.",
-			"external_installation":   "Use the external package manager to update this installation.",
-			"layout_unverified":       "The versioned installation could not be verified structurally.",
-			"unexpected_active_link":  "The active link is missing or does not point directly to a versioned executable.",
-			"active_version_mismatch": "The active link, running executable and reported version do not agree.",
-			"destination_occupied":    "The destination for the new version is already occupied.",
+			"incompatible_registration": "This registration does not support automatic updates. Keep the existing installation.",
+			"migration_required":        "A one-time migration is required before automatic updates.",
+			"recovery_required":         "Recovery is required. Preserve the installation before proceeding.",
+			"unsupported_build":         "Automatic updates require a macOS ARM64 build with cgo.",
+			"unmanaged_installation":    "The executable is not in a recognized versioned installation.",
+			"external_installation":     "Use the external package manager to update this installation.",
+			"layout_unverified":         "The versioned installation could not be verified structurally.",
+			"unexpected_active_link":    "The active link is missing or does not point directly to a versioned executable.",
+			"active_version_mismatch":   "The active link, running executable and reported version do not agree.",
+			"destination_occupied":      "The destination for the new version is already occupied.",
 		}
 		human += "Applicability: Blocked\nBlocker: " + reasons[blocker] + "\n"
 	} else if status == "update_available" {
