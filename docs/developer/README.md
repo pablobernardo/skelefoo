@@ -75,6 +75,87 @@ the inputs, then run the offline suite and CLI examples in an isolated home.
 This checks structure and behavior, not publisher authentication, Gatekeeper
 acceptance or installation through SkeleUpdate.
 
+## Sign a release manifest (maintainers)
+
+This procedure was exercised with disposable fixtures, not a production
+identity. It does not authenticate existing releases. See the shared
+[SkeleUpdate v0.4.0 contract](https://github.com/pablobernardo/skeleupdate/blob/v0.4.0/README.md#authenticate-a-release).
+[Minisign 2.0.1](https://github.com/jedisct1/minisign/releases/tag/2.0.1)
+defaults to SLH-DSA. Select Ed25519 explicitly; use modern prehashed signatures
+(`ED`), never legacy `-l`. Minisign is not an end-user runtime dependency.
+
+### Once per product — human only
+
+Use a trusted Minisign binary in a separate signing environment without agents,
+not a checkout or test VM. In a new private directory outside the repository:
+
+```sh
+umask 077
+minisign -G -E -s ./skelefoo.key -p ./skelefoo.pub
+```
+
+Enter a strong unique passphrase at the prompt. Never use `-W`, pass secrets
+through arguments or environment variables, or record them in logs, chats or
+build evidence. Keep two independent encrypted recovery copies and recoverable
+access to the passphrase separately. Rehearse restoration before relying on it.
+Pin the public key's canonical 56-character Base64 line in the consumer before
+building. Provide an independently authenticated copy to verifiers; never take
+the trust root from the release being verified.
+
+### Each release — prepare, sign, verify
+
+1. The agent prepares the final archive and `SHA256SUMS` (64 lowercase hex
+   digits, two spaces, exact basename, LF). Independently verify the candidate.
+   Record the approved commit, exact stable tag, archive name and digest, and
+   manifest digest. Do not sign two different manifests for the same identity.
+2. The maintainer copies only the manifest into a fresh private signing directory.
+   Set `TAG` and `APPROVED_SHA256` from the independent approval record (the
+   latter is the **manifest** digest), and `KEY_PATH` to the product key's
+   absolute path. Check the identity, then run this block in the signing shell:
+
+```sh
+(
+  set -eu
+  identity="skeleupdate-v1 github.com/pablobernardo/skelefoo skelefoo ${TAG:?}"
+  printf '%s  SHA256SUMS\n' "${APPROVED_SHA256:?}" | shasum -a 256 -c -
+  minisign -S -s "${KEY_PATH:?}" -m SHA256SUMS -x SHA256SUMS.minisig -t "$identity"
+)
+```
+
+3. Return only `SHA256SUMS.minisig`. The agent uses a clean directory containing
+   the approved files, the approved `TAG` and the independently pinned public
+   line `PUBLIC_KEY`. Check the expected names and digests against the approved
+   record, then verify both signature **and** exact authenticated comment:
+
+```sh
+(
+  set -eu
+  expected="skeleupdate-v1 github.com/pablobernardo/skelefoo skelefoo ${TAG:?}"
+  test "${#PUBLIC_KEY}" -eq 56
+  test "$(printf '%s' "$PUBLIC_KEY" | base64 -D | head -c 2)" = Ed
+  test "$(wc -c < SHA256SUMS.minisig)" -le 4096
+  actual=$(minisign -V -H -Q -P "${PUBLIC_KEY:?}" -m SHA256SUMS -x SHA256SUMS.minisig)
+  test "$actual" = "$expected"
+  shasum -a 256 -c SHA256SUMS
+)
+```
+
+Stop on any error or mismatch. On macOS the decoded key must start with
+`Ed`; length alone is insufficient and `-H` also accepts SLH-DSA. This check
+does not replace the engine's strict parser. After separate publication approval,
+publish only the verified bytes. Download again, compare all three files with
+the approved set and repeat verification. A valid signature does not establish
+build provenance, freshness or Gatekeeper acceptance.
+
+### Recovery and collaborators
+
+For loss without suspected exposure, restore in isolation and confirm the pinned
+public identity before signing again. If recovery is impossible, re-establish
+trust independently. On suspected compromise, suspend signing, notify users
+independently and reassess historical evidence before rebootstrap. v0.4.0 has
+no automatic revocation; replacing the key can break offline recovery and
+rollback. Give collaborators public verification material, not the signing key.
+
 ## Test
 
 ```sh
