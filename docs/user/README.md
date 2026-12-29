@@ -8,6 +8,77 @@ No Go toolchain is needed to generate files. To work on SkeleFoo itself, see [de
 Start in a fresh private directory on a local volume. Use a physical path without symbolic links or `..`.
 The examples use relative paths from that directory. Stop if a command fails unexpectedly.
 
+## Install an authenticated release
+
+**Not enabled in the published v0.5.0 binary or this checkout.** Follow these
+steps only for a later release announced with a pinned official identity.
+You do not need Go, a repository checkout, or SkeleHub.
+
+1. Download the matching `skelefoo_vX.Y.Z_darwin_arm64.tar.gz`, `SHA256SUMS`,
+   and `SHA256SUMS.minisig` into a fresh private directory. Before running any
+   extracted executable, verify the manifest against the public key obtained
+   through an independently trusted channel. Check the trusted comment is
+   `skeleupdate-v1 github.com/pablobernardo/skelefoo skelefoo vX.Y.Z` with the
+   exact tag, and check the archive against the signed digest. Stop if any
+   check fails or macOS reports a security warning.
+2. Inspect and extract the archive in that same directory. Leave all three
+   original materials next to the extracted executable itself. A symlink used
+   to run it does not change where SkeleFoo looks: it uses the resolved
+   executable's directory, never your working directory or a fallback. The
+   three original inputs must be regular files, not symlinks.
+3. Run `./skelefoo install` offline. Read the two destination paths and answer
+   `y` or `yes` to authorize; Enter or any other answer cancels. For automation
+   use `./skelefoo install --yes --format json`, only after the same checks.
+   JSON and nonterminal execution require `--yes`; selecting JSON is not consent.
+4. Check `~/.local/bin/skelefoo version` from a different directory. It must
+   report the exact release you selected. Ordinary portable commands do not
+   install anything; the installed launcher no longer needs the download folder.
+
+The initial verification establishes trust in the **bootstrap you execute**.
+During installation SkeleUpdate independently authenticates the **original
+archive** for that exact product and tag against the embedded key. It neither
+fetches a second copy nor selects a newer release. Extracted files do not stand
+in for the archive.
+
+Use a native macOS ARM64 build with cgo and a normal account, not `sudo`. `HOME`
+must be a clean physical absolute path. Keep it and the distribution directory
+trusted and stable, and do not move or replace parents during the operation.
+The installation uses one writable local APFS volume with ownership enabled.
+Installation parents must be user-owned, not writable by group or others, and
+free of extended ACLs. Once authorized, `install` can create missing parent
+directories above `~/.skele/foo/` and `~/.local/bin/skelefoo`. It refuses an
+existing managed, historical or occupied destination instead of adopting or
+replacing it. Use the external package manager for an externally managed copy.
+The command does not change `skelefoo-dev` or edit shell settings.
+
+### Recover an interrupted first installation
+
+If `install` reports a pending first installation, preserve both paths and
+wait for any active installation process to finish. Only if the installation
+is still pending, run `./skelefoo install --recover` from a trusted release
+build with the same pinned identity, even if the launcher is missing. It uses
+retained signed evidence; the original download files are not needed.
+Recovery requires its own consent (`--recover --yes` for automation), never
+enrolls a release, and never continues into an update or rollback. If a command
+or its output fails, inspect the reported paths and observed state before
+retrying. An error can
+follow a visible change, and empty parent directories can remain. Do not edit
+administrative records or delete existing paths to force a retry.
+
+### Installation output and exit status
+
+JSON v1 uses `command: "install"` in both modes. Success (`ok: true`, exit 0)
+has `result.status` (`installed` or `recovered`), `result.version` (confirmed
+tag), `result.launcher`, and `result.home` (the managed root). Failures have
+`ok: false` and an `error` with `id` and `message`. Human diagnostics go to
+stderr; JSON uses stdout and never prompts.
+
+| Exit | Meaning |
+| --- | --- |
+| 1 | Operation, inspection after an attempt, or reporting failed. Check the observed state before retrying. |
+| 2 | Refused: consent, build capability, pinned trust, local inputs or the destination state did not permit the requested operation. |
+| 3 | Invalid command arguments. |
+
 ## Inventory an existing project
 
 **Since v0.5.0.** From a project directory, run `skelefoo audit .`,
@@ -300,7 +371,8 @@ Both forms show the same human help without running the operation:
 | Read a guide | `skelefoo help guides show` | `skelefoo guides show --help` |
 | Explore skills | `skelefoo help skills` | `skelefoo skills --help` |
 | Inspect a skill | `skelefoo help skills inspect` | `skelefoo skills inspect --help` |
-| Preview installation | `skelefoo help skills install` | `skelefoo skills install --help` |
+| Preview skill installation | `skelefoo help skills install` | `skelefoo skills install --help` |
+| Install the official CLI | `skelefoo help install` | `skelefoo install --help` |
 
 In human mode these topics now exit 0 instead of 3 after `help`. Invalid arguments still produce usage errors even with `--help`.
 JSON v1 still rejects explicit topics (`help init --format json`, exit 3). `init --help --format json` returns the global catalog.

@@ -112,11 +112,47 @@ the inputs, then run the offline suite and CLI examples in an isolated home.
 This checks structure and behavior, not publisher authentication, Gatekeeper
 acceptance or installation through SkeleUpdate.
 
+## Build for official first installation
+
+The published v0.5.0 binary, normal development builds and this unpinned
+checkout cannot enroll an official release. When the maintainer establishes
+the product identity, pin only its canonical public line in the compile-time
+`officialInstallPublicKey` constant in [install.go](../../cmd/skelefoo/install.go).
+There is no linker, environment or CLI override for the key. `main.version`
+still identifies the exact stable `vX.Y.Z` tag selected for enrollment.
+
+For this capability use the native Apple silicon profile evaluated above:
+`GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0`,
+`-trimpath -buildvcs=false`, and `-s -w` for distribution. Build with a fresh
+`GOCACHE` outside the worktree and check the Mach-O deployment target as in the
+probe above; cached cgo objects built for a higher minimum can survive a change
+to `MACOSX_DEPLOYMENT_TARGET`. Keep the published v0.5.0 recipe separate.
+No-cgo binaries retain the existing CLI commands but cannot enroll or recover.
+
+SkeleFoo chooses the release tag and archive name, locates local materials,
+obtains consent and prepares missing parent directories. The published
+[SkeleUpdate v0.5.0 engine](https://github.com/pablobernardo/skeleupdate/blob/v0.5.0/README.md#enroll-from-local-release-materials)
+owns authentication, managed extraction, exclusive first publication,
+activation, registration and recovery. Use `InspectInstallation` to observe
+state after an operation, including errors; never edit the administrative
+record to simulate or force recovery. No consumer update or rollback is exposed.
+
+For a synthetic test build only, use a temporary `go build -overlay` mapping
+for `cmd/skelefoo/install.go` that replaces `const officialInstallPublicKey = ""`
+with the fixture's public line. Set `-ldflags='-X main.version=vX.Y.Z'` to the
+matching fixture tag. Use a fresh physical temporary `HOME` and distribution
+on local APFS. Keep the key, overlay, build output and signed fixtures outside
+the worktree. The signed trusted comment is
+`skeleupdate-v1 github.com/pablobernardo/skelefoo skelefoo vX.Y.Z`; the archive
+must include `skelefoo`, `LICENSE`, `LICENSE-TEMPLATES`, and `THIRD_PARTY_NOTICES`.
+Follow the [user workflow](../user/README.md#install-an-authenticated-release)
+with the synthetic public identity substituted for production trust.
+
 ## Sign a release manifest (maintainers)
 
 This procedure was exercised with disposable fixtures, not a production
 identity. It does not authenticate existing releases. See the shared
-[SkeleUpdate v0.4.0 contract](https://github.com/pablobernardo/skeleupdate/blob/v0.4.0/README.md#authenticate-a-release).
+[SkeleUpdate v0.5.0 contract](https://github.com/pablobernardo/skeleupdate/blob/v0.5.0/README.md#authenticate-a-release).
 [Minisign 2.0.1](https://github.com/jedisct1/minisign/releases/tag/2.0.1)
 defaults to SLH-DSA. Select Ed25519 explicitly; use modern prehashed signatures
 (`ED`), never legacy `-l`. Minisign is not an end-user runtime dependency.
@@ -212,7 +248,7 @@ pass a stub in isolated child processes and assert the check count and inputs.
 No test request reaches GitHub, and the HTTP transport stays unchanged.
 
 [update.go](../../cmd/skelefoo/update.go) supplies the repository and the exact
-`skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. SkeleUpdate v0.4.0 owns stable
+`skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. SkeleUpdate v0.5.0 owns stable
 release selection, pagination and the ten-second deadline. Keep the published
 module pinned; do not use local replacements.
 

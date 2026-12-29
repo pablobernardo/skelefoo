@@ -28,6 +28,11 @@ Keep `skelefoo`, `LICENSE`, `LICENSE-TEMPLATES` and `THIRD_PARTY_NOTICES` togeth
 Stop on discrepancies or a macOS security warning. This build is not notarized.
 Use the full path to the executable instead of `skelefoo` below if its directory isn't on your `PATH`.
 
+The published v0.5.0 binary does not support `skelefoo install`. This checkout
+adds [authenticated first installation](docs/user/README.md#install-an-authenticated-release),
+but it stays disabled until a release build pins the production public identity.
+Portable use and `make install` for `skelefoo-dev` are separate workflows.
+
 ### Inventory an existing project
 
 Run `skelefoo audit .` from the project directory.
@@ -52,7 +57,7 @@ Generation requires a new destination, even if an empty directory passes preview
 
 Point `skelefoo skills inspect ./example-skill` at one directory containing `SKILL.md`.
 [Create a sample and preview its installation](docs/user/README.md#inspect-a-local-skill).
-Inspection does not certify safety. Actual installation is unavailable.
+Inspection does not certify safety. Actual skill installation is unavailable.
 
 ### Automation and troubleshooting
 
