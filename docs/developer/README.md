@@ -40,6 +40,41 @@ symbols and DWARF for debugging; it is not the distributed binary. Keep the Go
 build IDs and record the commit alongside the checksum: `go version -m` shows
 the toolchain and modules, not the revision with `-buildvcs=false`.
 
+### Native macOS ARM64 compatibility probe (FOO-UPD-003C.1)
+
+Use an explicit deployment target when comparing cgo with the no-cgo build.
+On `7ecf5d9` (Go 1.27.5, macOS ARM64 27.3, Xcode and SDK 27.3, Apple Clang
+21.0.0), leaving it unset raised the Mach-O minimum from 13.0 to 27.3.
+This is a local experiment, not a release or a change to the v0.5.0 recipe.
+
+Use two clean `git archive` snapshots of that commit at different paths.
+Give each its own `HOME`, `TMPDIR`, empty `GOCACHE` and `GOMODCACHE` seeded
+with the pinned module downloads. Run `go mod verify` offline. Set `OUT` to
+an empty absolute directory per build, outside the source tree.
+
+```sh
+export GOWORK=off GOTOOLCHAIN=local GOPROXY=off GOENV=off GOOS=darwin GOARCH=arm64
+unset GOFLAGS SDKROOT
+export CGO_ENABLED=1 CC=clang MACOSX_DEPLOYMENT_TARGET=13.0
+go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=v0.0.0-003c1" -o "$OUT/skelefoo" ./cmd/skelefoo
+```
+
+Repeat with the deployment target unset, both with and without cgo. Keep
+unstripped diagnostics separate. Inspect `go version -m`, `xcrun vtool
+-show-build` and `otool -L` on each binary. All three linked only libSystem,
+libresolv, CoreFoundation and Security. The explicit minimum was 13.0;
+execution was tested on 27.3 only.
+
+Package `skelefoo` (0755), `LICENSE`, `LICENSE-TEMPLATES` and
+`THIRD_PARTY_NOTICES` (0644) in that order as flat regular Python USTAR
+entries, UID/GID zero, empty owner names. Use gzip level 9 without a filename;
+set both TAR and gzip timestamps to the commit time (1798544899). With Python
+3.15.3 and zlib 1.2.12, binaries, archives and SHA-256 manifests matched
+byte for byte **within each profile**. Compare the four extracted files with
+the inputs, then run the offline suite and CLI examples in an isolated home.
+This checks structure and behavior, not publisher authentication, Gatekeeper
+acceptance or installation through SkeleUpdate.
+
 ## Test
 
 ```sh
