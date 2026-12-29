@@ -315,8 +315,12 @@ func buildInstallDistribution(t *testing.T, root, source, overlay, tag string, p
 	defer cancel()
 	build := exec.CommandContext(ctx, goTool, "build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-overlay", overlay, "-ldflags", "-s -w -X main.version="+tag, "-o", built, "./cmd/skelefoo")
 	build.Dir = source
+	// Resolve the caller's module cache before HOME changes the default GOPATH.
+	modCache, err := exec.CommandContext(ctx, goTool, "env", "GOMODCACHE").Output()
+	requireFixture(t, err)
 	// The sub-build uses a fresh cache, shared only by the two experimental tags.
 	build.Env = append(build.Environ(), "HOME="+root, "TMPDIR="+root, "GOTMPDIR=", "GOCACHE="+filepath.Join(root, "native-cache"),
+		"GOMODCACHE="+strings.TrimSuffix(string(modCache), "\n"),
 		"GOENV=off", "GOWORK=off", "GOTOOLCHAIN=local", "GOTELEMETRY=off", "GOPROXY=off", "GOFLAGS=", "SDKROOT=", "CC=clang",
 		"GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=1", "MACOSX_DEPLOYMENT_TARGET=13.0")
 	if output, err := build.CombinedOutput(); err != nil {
