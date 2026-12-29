@@ -16,6 +16,13 @@ for tree in first second; do
     cp -R cmd docs internal scripts go.mod go.sum Makefile "$tmp/$tree/"
 done
 cd "$tmp/first"
+mkdir -p "$tmp/actual/child"
+ln -s "$tmp/actual/child" "$tmp/link"
+if HOME="$tmp/link/.." make install; then exit 1; fi
+test ! -e "$tmp/.local"
+test ! -e "$tmp/actual/.local"
+export GOENV="$tmp/goenv"
+printf 'GOFLAGS=-n\n' > "$GOENV"
 make build
 test "$(./bin/skelefoo-dev version)" = dev
 make install
