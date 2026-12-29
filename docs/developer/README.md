@@ -6,8 +6,7 @@ To run the released CLI without building it, follow the [user guide](../user/REA
 
 From the repository root, use Go 1.27.5 or later. Check [go.mod](../../go.mod) for pinned versions.
 This requirement applies to SkeleFoo, not the standalone Go 1.22 starter.
-The offline commands below require YAML, `golang.org/x/sys`, `github.com/pablobernardo/skeleupdate`
-and `golang.org/x/mod` in your Go module cache.
+Cache the direct and indirect modules pinned in `go.mod` before running the offline commands below.
 If they are missing, populate the cache through your usual trusted Go module source before continuing.
 Do not change the pinned versions to work around an offline cache miss.
 
@@ -60,7 +59,7 @@ pass a stub in isolated child processes and assert the check count and inputs.
 No test request reaches GitHub, and the HTTP transport stays unchanged.
 
 [update.go](../../cmd/skelefoo/update.go) supplies the repository and the exact
-`skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. SkeleUpdate v0.1.0 owns stable
+`skelefoo_<tag>_<GOOS>_<GOARCH>.tar.gz` asset name. SkeleUpdate v0.3.0 owns stable
 release selection, pagination and the ten-second deadline. Keep the published
 module pinned; do not use local replacements.
 
