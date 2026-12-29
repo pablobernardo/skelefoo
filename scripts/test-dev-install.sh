@@ -3,8 +3,13 @@ set -eu
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export GOPATH="$(go env GOPATH)" GOCACHE="$(go env GOCACHE)"
-export HOME="$tmp/test home" GOPROXY=off GOTOOLCHAIN=local
+export GOPROXY=off GOTOOLCHAIN=local
+cache=$(go env GOMODCACHE)
+buildcache=$(go env GOCACHE)
+unset GOMODCACHE GOFLAGS
+export HOME="$tmp/test home" GOPATH="$tmp/empty" GOCACHE="$buildcache"
+export GOENV="$tmp/goenv"
+printf 'GOMODCACHE=%s\nGOFLAGS=-n\n' "$cache" > "$GOENV"
 mkdir -p "$HOME/.local/bin"
 bin="$HOME/.local/bin"
 dev="$bin/skelefoo-dev"
@@ -18,14 +23,28 @@ done
 cd "$tmp/first"
 mkdir -p "$tmp/actual/child"
 ln -s "$tmp/actual/child" "$tmp/link"
-if HOME="$tmp/link/.." make install; then exit 1; fi
+# Launch the helper independently of Make, even with a persisted dry run.
+GOFLAGS=-mod=readonly go build -o "$tmp/helper" ./scripts/dev.go
+ln -s "$tmp/missing" "$tmp/dangling"
+if HOME="$tmp/dangling/.." "$tmp/helper" install 2>"$tmp/error"; then exit 1; fi
+grep -q 'resolve HOME' "$tmp/error"
 test ! -e "$tmp/.local"
-test ! -e "$tmp/actual/.local"
-export GOENV="$tmp/goenv"
-printf 'GOFLAGS=-n\n' > "$GOENV"
-make build
+HOME="$tmp/link/.." "$tmp/helper" install
+test ! -e "$tmp/.local"
+test "$("$tmp/actual/.local/bin/skelefoo-dev" version)" = dev
+HOME="$tmp/link/.." make install
+test ! -e "$tmp/.local"
+test "$("$tmp/actual/.local/bin/skelefoo-dev" version)" = dev
+# A saved cross target must not change the platform of the helper itself.
+case "$(go env GOHOSTOS)" in
+    linux) cross=darwin ;;
+    *) cross=linux ;;
+esac
+printf 'GOOS=%s\n' "$cross" >> "$GOENV"
+mkdir "$HOME/child"
+HOME="$HOME/child/.." make build
 test "$(./bin/skelefoo-dev version)" = dev
-make install
+HOME="$HOME/child/.." make install
 test "$("$dev" version)" = dev
 make install
 cp "$dev" "$tmp/before"

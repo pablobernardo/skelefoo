@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 )
 
@@ -33,6 +34,11 @@ func publish(action string) error {
 		home := os.Getenv("HOME")
 		if !filepath.IsAbs(home) {
 			return errors.New("install requires an absolute HOME")
+		}
+		// Resolve links before Join can collapse a following ".." lexically.
+		home, err := filepath.EvalSymlinks(home)
+		if err != nil {
+			return fmt.Errorf("resolve HOME: %w", err)
 		}
 		local := filepath.Join(home, ".local")
 		if err := ensureDir(local); err != nil {
@@ -65,6 +71,9 @@ func publish(action string) error {
 	defer os.RemoveAll(stage)
 	next := filepath.Join(stage, "skelefoo-dev")
 	cmd := exec.Command("go", "build", "-tags="+tag, "-o", next, "./cmd/skelefoo")
+	// Keep the configured module cache, not dry-run or release build flags.
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=readonly", "GOPROXY=off", "GOTOOLCHAIN=local",
+		"GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return err

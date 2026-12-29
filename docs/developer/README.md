@@ -21,7 +21,13 @@ make install
 ~/.local/bin/skelefoo-dev version
 ```
 
-Both commands build the current checkout offline with default Go flags.
+Both commands build the current checkout offline. They use the configured Go
+module cache (including `GOMODCACHE` in `GOENV`) but override `GOFLAGS` with
+`-mod=readonly` so a saved dry run cannot replace a real build.
+Both targets build for the host, even with a saved cross-compilation target.
+Use an absolute `HOME`. Install resolves it through the filesystem before
+appending `.local/bin`, so a link followed by `..` selects the physical parent.
+If resolution fails, installation stops.
 Install builds directly beside the destination, not from `./bin`. The installed
 file survives removal of the checkout. Neither command manages the official
 `skelefoo` or enrolls a release. Expect `dev`, including on a tagged commit.
