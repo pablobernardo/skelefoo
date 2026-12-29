@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -171,10 +172,8 @@ func (p *updatePreviewResult) inspectVersioned(home, exe, entry, root, current, 
 	}
 	if !registered {
 		// A direct historical launcher must not mask a damaged registration.
-		for _, name := range []string{"state", "current"} {
-			if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
-				return "inconsistent", tag, "layout_unverified"
-			}
+		if _, err := os.Lstat(filepath.Join(root, "current")); !os.IsNotExist(err) || !emptyOrMissingState(root) {
+			return "inconsistent", tag, "layout_unverified"
 		}
 		p.ManagementStatus = "legacy"
 	}
@@ -189,6 +188,20 @@ func (p *updatePreviewResult) inspectVersioned(home, exe, entry, root, current, 
 		}
 	}
 	return "managed", tag, ""
+}
+
+// An empty directory alone is not evidence of registration. Never follow
+// a link or read the contents of any administrative file.
+func emptyOrMissingState(root string) bool {
+	path := filepath.Join(root, "state")
+	fd, err := openAbsoluteDir(path)
+	if err != nil {
+		return errors.Is(err, unix.ENOENT)
+	}
+	dir := os.NewFile(uintptr(fd), path)
+	defer dir.Close()
+	_, err = dir.Readdirnames(1)
+	return err == io.EOF
 }
 
 // macOS may report the bin link rather than the Cellar executable.

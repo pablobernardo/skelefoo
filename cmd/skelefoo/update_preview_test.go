@@ -29,6 +29,8 @@ func TestUpdatePreviewCLI(t *testing.T) {
 		{"managed", "managed", "migration_required", "v0.3.0", "preview", "update_available"},
 		{"managed alias", "managed", "migration_required", "v0.3.0", "preview", "update_available"},
 		{"registered mismatch", "inconsistent", "active_version_mismatch", "v0.2.0", "preview", "update_available"},
+		{"empty state", "managed", "", "v0.3.0", "current", "up_to_date"},
+		{"empty state upgrade", "managed", "migration_required", "v0.3.0", "preview", "update_available"},
 		{"mixed", "inconsistent", "layout_unverified", "v0.3.0", "preview", "update_available"},
 		{"registered", "managed", "", "v0.3.0", "preview", "update_available"},
 		{"old record", "managed", "incompatible_registration", "v0.3.0", "preview", "update_available"},
@@ -330,8 +332,12 @@ func previewFixture(t *testing.T, binary []byte, layout string) (home, launch st
 	target := file
 	launch = entry
 	switch layout {
-	case "mixed":
-		requireFixture(t, os.Mkdir(filepath.Join(filepath.Dir(versions), "state"), 0700))
+	case "empty state", "empty state upgrade", "mixed":
+		state := filepath.Join(filepath.Dir(versions), "state")
+		requireFixture(t, os.Mkdir(state, 0700))
+		if layout == "mixed" {
+			requireFixture(t, os.WriteFile(filepath.Join(state, "installation.json"), []byte("{}"), 0600))
+		}
 	case "old record", "registered mismatch", "registered", "previous", "pending", "broken record", "unreadable":
 		root := filepath.Dir(versions)
 		target = filepath.Join(root, "current", "skelefoo")
