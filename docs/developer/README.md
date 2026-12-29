@@ -28,6 +28,11 @@ Both targets build for the host, even with a saved cross-compilation target.
 Use an absolute `HOME`. Install resolves it through the filesystem before
 appending `.local/bin`, so a link followed by `..` selects the physical parent.
 If resolution fails, installation stops.
+Use a trusted checkout: `make install` runs the newly built command's
+`version` subcommand, including its initialization code, before replacement.
+It must exit successfully within five seconds and print `dev`. Neither target
+runs a pre-existing destination to identify it.
+
 Install builds directly beside the destination, not from `./bin`. The installed
 file survives removal of the checkout. Neither command manages the official
 `skelefoo` or enrolls a release. Expect `dev`, including on a tagged commit.

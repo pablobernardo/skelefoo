@@ -52,6 +52,21 @@ printf 'invalid Go\n' > cmd/skelefoo/broken.go
 if make install; then exit 1; fi
 cmp "$dev" "$tmp/before"
 
+# Go can succeed without producing a usable development command.
+mv cmd/skelefoo "$tmp/original-cli"
+mkdir cmd/skelefoo
+reject_build() {
+    printf '%s\n' "$1" > cmd/skelefoo/main.go
+    if make install 2>"$tmp/error"; then exit 1; fi
+    grep -Fq "$2" "$tmp/error"
+    cmp "$dev" "$tmp/before"
+    test "$("$dev" version)" = dev
+}
+reject_build 'package library' 'did not produce a recognized development executable'
+reject_build 'package main; import "os"; func main() { os.Exit(7) }' 'version check failed'
+reject_build 'package main; import "fmt"; func main() { fmt.Println("release") }' 'did not report version dev'
+reject_build 'package main; import "time"; func main() { time.Sleep(time.Minute) }' 'version check timed out'
+
 cd "$tmp/second"
 printf 'package main\nfunc init() { println("second checkout") }\n' > cmd/skelefoo/second.go
 make install

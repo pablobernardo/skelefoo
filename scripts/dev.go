@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"debug/buildinfo"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 )
 
 const cli = "github.com/pablobernardo/skelefoo/cmd/skelefoo"
@@ -77,6 +79,27 @@ func publish(action string) error {
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return err
+	}
+	staged, err := os.Lstat(next)
+	if err != nil || !recognized(next, staged, tag) {
+		return errors.New("build did not produce a recognized development executable")
+	}
+	if action == "install" {
+		// Probe only the new artifact, never the existing destination.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		probe := exec.CommandContext(ctx, next, "version")
+		probe.WaitDelay = time.Second
+		out, err := probe.Output()
+		if ctx.Err() != nil {
+			return errors.New("staged executable version check timed out")
+		}
+		if err != nil {
+			return fmt.Errorf("staged executable version check failed: %w", err)
+		}
+		if string(out) != "dev\n" {
+			return errors.New("staged executable did not report version dev")
+		}
 	}
 	if old == nil {
 		return os.Link(next, target) // Never overwrite a concurrent first install.
