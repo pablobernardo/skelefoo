@@ -53,7 +53,7 @@ type installResult struct {
 func (r installResult) text() string {
 	action := map[string]string{
 		"installed": "Installed", "updated": "Updated to",
-		"reactivated": "Reactivated", "recovered": "Recovery completed. Confirmed",
+		"reactivated": "Reactivated", "recovered": "Recovered",
 	}[r.Status]
 	text := fmt.Sprintf("%s SkeleFoo %s.\nLauncher: %q\nManaged home: %q\n", action, r.Version, r.Launcher, r.Home)
 	if r.PreviousVersion != "" {

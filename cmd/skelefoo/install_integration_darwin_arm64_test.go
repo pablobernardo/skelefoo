@@ -49,7 +49,11 @@ func TestOfficialInstallNative(t *testing.T) {
 	t.Run("rejected inputs preserve destinations", func(t *testing.T) { rejectedIntegrationInstalls(t, first, next, private) })
 	t.Run("interactive authorization and installed CLI", func(t *testing.T) { interactiveIntegrationInstall(t, first, next) })
 	t.Run("competing releases", func(t *testing.T) { competingIntegrationInstalls(t, first, next) })
-	t.Run("launcher publication failure and standalone recovery", func(t *testing.T) { interruptedIntegrationInstall(t, first) })
+	t.Run("launcher publication failure and standalone recovery", func(t *testing.T) {
+		for _, format := range []string{"json", "human"} {
+			t.Run(format, func(t *testing.T) { interruptedIntegrationInstall(t, first, format) })
+		}
+	})
 }
 
 func nativeIntegrationRoot(t *testing.T) string {
@@ -224,7 +228,7 @@ func competingIntegrationInstalls(t *testing.T, first, next integrationDistribut
 	requireNativeVersionDirs(t, cfg, release.tag)
 }
 
-func interruptedIntegrationInstall(t *testing.T, first integrationDistribution) {
+func interruptedIntegrationInstall(t *testing.T, first integrationDistribution, format string) {
 	home, elsewhere := physicalIntegrationDir(t), physicalIntegrationDir(t)
 	cfg := integrationLayout(home)
 	// Deny launcher creation after the engine publishes Home. This leaves an
@@ -247,16 +251,35 @@ func interruptedIntegrationInstall(t *testing.T, first integrationDistribution) 
 	empty := previewTree(t, absent)
 	wantNativeMutationJSON(t, run(absent, "recover", "--yes"), "recover", 2, "recover.blocked", "No managed installation or pending transition was found. Recovery does not install a release.", nil)
 	requireUnchangedIntegrationTree(t, absent, empty)
+	pending := previewTree(t, home)
 	wantIntegrationJSON(t, run(home, "install", "--yes"), 2, "install.blocked", "First installation is pending. Wait for any active installation process to finish. If it is still pending, run recover from a trusted release build.", nil)
 	wantNativeMutationJSON(t, run(home, "install", "--recover", "--yes"), "install", 3, "usage.invalid-argument", `Invalid argument: "--recover".`, nil)
 	wantNativeMutationJSON(t, run(home, "recover"), "recover", 2, "recover.authorization-required", "Recovery requires --yes without an interactive terminal or with JSON output.", nil)
+	requireUnchangedIntegrationTree(t, home, pending)
 	requireIntegrationStatus(t, cfg, skeleupdate.RecoveryRequired, "")
 	requireNativeVersionDirs(t, cfg, first.tag)
 	if _, err := os.Lstat(cfg.Launcher); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unauthorized recovery changed launcher: %v", err)
 	}
-	wantNativeMutationJSON(t, run(home, "recover", "--yes"), "recover", 0, "", "", integrationResult("recovered", integrationTag, cfg))
+	wantHuman := fmt.Sprintf("Recovered SkeleFoo %s.\nLauncher: %q\nManaged home: %q\n", first.tag, cfg.Launcher, cfg.Home)
+	recoverHuman := func(t *testing.T) integrationOutput {
+		return runIntegrationCommand(t, integrationCommand(t, home, elsewhere, offlineSandbox, bootstrap, "recover", "--yes"))
+	}
+	if format == "json" {
+		wantNativeMutationJSON(t, run(home, "recover", "--yes"), "recover", 0, "", "", integrationResult("recovered", integrationTag, cfg))
+	} else {
+		t.Run("pending recovery", func(t *testing.T) { recoverHuman(t).want(t, 0, wantHuman, "") })
+	}
 	assertIntegrationInstalled(t, home, elsewhere, first)
+	if format == "human" {
+		t.Run("verified no-op", func(t *testing.T) {
+			before := previewTree(t, home)
+			got := recoverHuman(t)
+			requireUnchangedIntegrationTree(t, home, before)
+			requireIntegrationStatus(t, cfg, skeleupdate.Managed, first.tag)
+			got.want(t, 0, wantHuman, "")
+		})
+	}
 }
 
 func integrationLayout(home string) skeleupdate.InspectConfig {
