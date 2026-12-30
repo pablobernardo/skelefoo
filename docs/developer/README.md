@@ -172,11 +172,14 @@ Neither SkeleFoo nor its release verification requires `skelesign` or
 
 ### Once per product — human only
 
-The maintainer runs a trusted Minisign binary directly in a trusted Terminal
-session under the same macOS account used for development, not through an
-agent. Keep signing materials and passphrase entry outside agent access. Key
-generation is for a new product identity; it is not a step to repeat for the
-pinned SkeleFoo identity. For a new identity, use a new private directory
+SkeleFoo verifies the release manifest against its pinned public key. The
+maintainer alone controls production signing and must keep the private key
+and passphrase out of repositories, test VMs, agent access, logs and evidence.
+Use trusted Minisign in a terminal you control. You may use your usual
+development account while agents work on unrelated materials. This operational
+separation does not isolate you from hostile processes running as the same
+user. A separate signing environment is optional. Do not regenerate the pinned
+SkeleFoo identity. For a new product identity, use a new private directory
 outside the repository:
 
 ```sh
