@@ -6,7 +6,7 @@ Proposed edits for Knowledge 0.4.0, not new gates. Apply each passage once and r
 
 **Agree on the outcome** — replace the sentence starting “Estimate effort”:
 
-Estimate engineering effort from the contracts at risk and review effort from the decisions and evidence a reviewer must assess. Line count alone predicts neither.
+Estimate three budgets separately: engineering to build and maintain the product, verification to prepare, run and clean up checks and preserve evidence, and review to understand the change independently and decide. Line count alone predicts none of them. Watch for costs shifted between budgets; remove a step only if its guarantee still holds.
 
 **Check and review** — replace the paragraph starting “Confirm the base”:
 
