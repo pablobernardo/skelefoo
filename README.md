@@ -29,7 +29,8 @@ Stop on discrepancies or a macOS security warning. This build is not notarized.
 Use the full path to the executable instead of `skelefoo` below if its directory isn't on your `PATH`.
 
 This checkout adds [authenticated first installation](docs/user/README.md#install-an-authenticated-release),
-[authorized updates](docs/user/README.md#apply-an-update) and
+[authorized updates](docs/user/README.md#apply-an-update),
+[offline rollback](docs/user/README.md#roll-back-to-the-retained-release) and
 [offline recovery](docs/user/README.md#recover-an-interrupted-transition).
 These operations are absent in the published v0.5.0 binary and disabled until
 a release build pins the production public identity.

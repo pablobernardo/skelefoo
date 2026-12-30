@@ -40,7 +40,7 @@ func TestOfficialUpdateNative(t *testing.T) {
 	next := buildInstallDistribution(t, root, source, overlay, integrationNext, public, private)
 	remote.serve(next, "")
 
-	t.Run("consent, authenticated update, stale authorization and retained reactivation", func(t *testing.T) {
+	t.Run("authenticated update, offline rollback and retained reactivation", func(t *testing.T) {
 		home, cwd, cfg := enrollNativeUpdate(t, first)
 		run := func(t *testing.T, profile string, args ...string) integrationOutput {
 			return runIntegrationCommand(t, integrationCommand(t, home, cwd, profile, cfg.Launcher, append(args, "--format", "json")...))
@@ -101,21 +101,12 @@ func TestOfficialUpdateNative(t *testing.T) {
 		requireNativeActive(t, home, cwd, next)
 		requireNativePayload(t, cfg, first)
 
-		// 003D.1 admits only a newer retained target. Arrange it with the
-		// engine's authenticated public Rollback, not a CLI alias or a record edit.
+		// Update must still reject a downgrade; only rollback reactivates A.
+		before := previewTree(t, home)
 		wantNativeMutationJSON(t, run(t, offlineSandbox, "update", "--yes", "--to", first.tag), "update", 2, "update.blocked", "--to must name a version newer than the running version.", nil)
-		requireNativeInstallation(t, cfg, skeleupdate.Managed, next.tag, first.tag)
-		requireFixture(t, skeleupdate.Rollback(t.Context(), skeleupdate.InstallConfig{
-			InspectConfig: cfg, Owner: "pablobernardo", Repository: "skelefoo", PublicKey: public.String(),
-			AssetName: officialAssetName, Notices: []string{"LICENSE", "LICENSE-TEMPLATES", "THIRD_PARTY_NOTICES"},
-		}, next.tag, first.tag))
-		requireNativeInstallation(t, cfg, skeleupdate.Managed, first.tag, next.tag)
-		wantNativeMutationJSON(t, run(t, offlineSandbox, "update", "--yes", "--to", next.tag), "update", 0, "", "", nativeUpdateResult("reactivated", next.tag, first.tag, cfg))
+		requireUnchangedIntegrationTree(t, home, before)
+		exerciseNativeRollback(t, home, cwd, first, next)
 		remote.wantRequests(t)
-		requireNativeInstallation(t, cfg, skeleupdate.Managed, next.tag, first.tag)
-		requireNativeVersionDirs(t, cfg, first.tag, next.tag)
-		requireNativeActive(t, home, cwd, next)
-		requireNativePayload(t, cfg, first)
 	})
 
 	t.Run("reporting failure after a confirmed update", func(t *testing.T) {

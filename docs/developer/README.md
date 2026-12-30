@@ -112,7 +112,7 @@ the inputs, then run the offline suite and CLI examples in an isolated home.
 This checks structure and behavior, not publisher authentication, Gatekeeper
 acceptance or installation through SkeleUpdate.
 
-## Build for official installation, update and recovery
+## Build for official installation, update, rollback and recovery
 
 The published v0.5.0 binary, normal development builds and this unpinned
 checkout cannot enroll an official release. When the maintainer establishes
@@ -127,7 +127,7 @@ For this capability use the native Apple silicon profile evaluated above:
 `GOCACHE` outside the worktree and check the Mach-O deployment target as in the
 probe above; cached cgo objects built for a higher minimum can survive a change
 to `MACOSX_DEPLOYMENT_TARGET`. Keep the published v0.5.0 recipe separate.
-No-cgo binaries can check and preview updates but cannot enroll, update or recover.
+No-cgo binaries can check and preview updates but cannot enroll, update, roll back or recover.
 
 SkeleFoo chooses the release tag and archive name, locates local materials,
 obtains consent and prepares missing parent directories. The published
@@ -294,8 +294,16 @@ explicit application does not ask discovery to verify an exact tag. It calls
 `Rollback(ctx, cfg, fromTag, toTag)` for the compatible newer retained tag.
 No additional timeout wraps the caller's context. A different active tag
 (`ErrActiveChanged`), ineligible installation (`ErrUpdateUnavailable`), or
-rejected retained pair is not retried or replaced. No public rollback command
-or downgrade is exposed.
+rejected retained pair is not retried or replaced. Update still requires a
+newer version.
+
+[`rollback`](../../cmd/skelefoo/rollback.go) reuses the same installation
+identity and compatibility checks and exact-pair activation path as retained
+update. It selects only the reported retained version, without release
+discovery or a version-order check. `--to` constrains that selection; it
+does not override the retained tag. The engine rechecks the approved pair
+under lock and authenticates both versions offline. The CLI uses the
+public inspection and rollback interfaces, not the administrative record.
 
 [`recover`](../../cmd/skelefoo/recover.go) uses only `Recover(ctx, cfg)`; it
 does not require the executable to be the active managed one or read private

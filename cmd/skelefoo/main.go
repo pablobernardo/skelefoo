@@ -80,6 +80,7 @@ var discovery = struct {
 		initInfo,
 		auditInfo,
 		officialInstallInfo,
+		rollbackInfo,
 		recoverInfo,
 	},
 	Options: []optionInfo{
@@ -87,7 +88,7 @@ var discovery = struct {
 		{formatFlag, "Select human (default) or json output; specify once."},
 	},
 	Formats:     []string{humanFormat, jsonFormat},
-	Constraints: "No existing project required. Only an explicit update mode on a versioned build can contact GitHub. Only init without --dry-run can write project files. Install, update (without --check or --dry-run), and recover require separate authorization. Install and recover are offline. --help never writes. " + inspectionLimit,
+	Constraints: "No existing project required. Only an explicit update mode on a versioned build can contact GitHub. Only init without --dry-run can write project files. Install, update (without --check or --dry-run), rollback, and recover require separate authorization. Install, rollback, and recover are offline. --help never writes. " + inspectionLimit,
 	ExitCodes: map[int]string{
 		0: "success", failureExit: "output write failure, local operation failure or update check failure", conflictExit: "operation has conflicts",
 		usageExit: "usage error (unknown command, invalid argument or invalid format)",
@@ -95,7 +96,8 @@ var discovery = struct {
 	ErrorIDs: []string{unknownCommand, invalidArgument, invalidFormat, inspectFailed, previewFailed, initPreviewFailed, initGenerationFailed, initPartial, updateFailed, auditFailed,
 		installAuthorizationRequired, installUnsupported, installTrustUnconfigured, installBlocked, installFailed,
 		"update.authorization-required", "update.unsupported", "update.trust-unconfigured", "update.blocked", updateApplyFailed, updateActiveChanged,
-		"recover.authorization-required", "recover.unsupported", "recover.trust-unconfigured", "recover.blocked", recoverFailed},
+		"recover.authorization-required", "recover.unsupported", "recover.trust-unconfigured", "recover.blocked", recoverFailed,
+		"rollback.authorization-required", rollbackBlocked, rollbackFailed},
 }
 
 type diagnostic struct {
@@ -111,7 +113,7 @@ type envelope struct {
 	Error      *diagnostic `json:"error,omitempty"`
 }
 
-func parse(args []string) (command, topic, source, target, updateTarget string, project initOptions, yes, jsonMode, verbose, check, updatePreview bool, problem *diagnostic) {
+func parse(args []string) (command, topic, source, target, versionTarget string, project initOptions, yes, jsonMode, verbose, check, updatePreview bool, problem *diagnostic) {
 	var helpCount int
 	var jsonArgumentError *diagnostic
 	var seenFormat, seenSkillVerb, seenTarget, dryRun bool
@@ -126,7 +128,7 @@ func parse(args []string) (command, topic, source, target, updateTarget string, 
 		switch {
 		case arg == helpFlag:
 			helpCount++
-			if helpCount > 1 && (command == updateCommand || command == recoverCommand || command == officialInstallCommand || command == guidesGroup || command == listCommand || command == showCommand || command == skillsGroup || command == inspectCommand || command == installCommand || command == initCommand || command == auditCommand) {
+			if helpCount > 1 && (command == updateCommand || command == rollbackCommand || command == recoverCommand || command == officialInstallCommand || command == guidesGroup || command == listCommand || command == showCommand || command == skillsGroup || command == inspectCommand || command == installCommand || command == initCommand || command == auditCommand) {
 				fail(invalidArgument, "Specify --help only once.")
 			}
 		case arg == formatFlag:
@@ -159,7 +161,7 @@ func parse(args []string) (command, topic, source, target, updateTarget string, 
 			if message != "" {
 				fail(invalidArgument, "%s", message)
 			}
-		case arg == yesFlag && (command == officialInstallCommand || command == updateCommand || command == recoverCommand):
+		case arg == yesFlag && (command == officialInstallCommand || command == updateCommand || command == rollbackCommand || command == recoverCommand):
 			if yes {
 				fail(invalidArgument, "Specify --yes only once.")
 			}
@@ -178,8 +180,8 @@ func parse(args []string) (command, topic, source, target, updateTarget string, 
 				fail(invalidArgument, "Cannot combine --check and --dry-run.")
 			}
 			updatePreview = true
-		case command == updateCommand && arg == toVersionFlag:
-			if updateTarget != "" {
+		case (command == updateCommand || command == rollbackCommand) && arg == toVersionFlag:
+			if versionTarget != "" {
 				fail(invalidArgument, "Specify --to only once.")
 			}
 			if i+1 == len(args) || args[i+1] == "" || strings.HasPrefix(args[i+1], "-") {
@@ -187,9 +189,9 @@ func parse(args []string) (command, topic, source, target, updateTarget string, 
 				continue
 			}
 			i++
-			updateTarget = args[i]
-			if !validRequestedVersion(updateTarget) {
-				fail(invalidArgument, "Invalid --to version: %q. Expected vX.Y.Z.", updateTarget)
+			versionTarget = args[i]
+			if !validRequestedVersion(versionTarget) {
+				fail(invalidArgument, "Invalid --to version: %q. Expected vX.Y.Z.", versionTarget)
 			}
 		case command == installCommand && arg == dryRunFlag:
 			if dryRun {
@@ -232,7 +234,7 @@ func parse(args []string) (command, topic, source, target, updateTarget string, 
 			source = arg
 		case command == helpCommand:
 			switch {
-			case topic == "" && (arg == officialInstallCommand || arg == updateCommand || arg == recoverCommand || arg == initCommand || arg == skillsGroup || arg == guidesGroup || arg == auditCommand):
+			case topic == "" && (arg == officialInstallCommand || arg == updateCommand || arg == rollbackCommand || arg == recoverCommand || arg == initCommand || arg == skillsGroup || arg == guidesGroup || arg == auditCommand):
 				if problem == nil {
 					jsonArgumentError = &diagnostic{invalidArgument, fmt.Sprintf("Invalid argument: %q.", arg)}
 				}
@@ -246,7 +248,7 @@ func parse(args []string) (command, topic, source, target, updateTarget string, 
 			}
 		case command != "":
 			fail(invalidArgument, "Invalid argument: %q.", arg)
-		case arg == officialInstallCommand || arg == updateCommand || arg == recoverCommand || arg == skillsGroup || arg == initCommand || arg == guidesGroup || arg == auditCommand:
+		case arg == officialInstallCommand || arg == updateCommand || arg == rollbackCommand || arg == recoverCommand || arg == skillsGroup || arg == initCommand || arg == guidesGroup || arg == auditCommand:
 			command = arg
 			if helpCount > 1 {
 				fail(invalidArgument, "Specify --help only once.")
@@ -288,7 +290,7 @@ func parse(args []string) (command, topic, source, target, updateTarget string, 
 		command = helpCommand
 	}
 	if command == updateCommand {
-		if updateTarget != "" && check && !updatePreview {
+		if versionTarget != "" && check && !updatePreview {
 			fail(invalidArgument, "--to requires update --dry-run.")
 		}
 		if yes && (check || updatePreview) {
@@ -333,7 +335,7 @@ func parse(args []string) (command, topic, source, target, updateTarget string, 
 
 func commandTopic(command string) string {
 	switch command {
-	case officialInstallCommand, updateCommand, recoverCommand, auditCommand:
+	case officialInstallCommand, updateCommand, rollbackCommand, recoverCommand, auditCommand:
 		return command
 	case guidesGroup:
 		return guidesGroup
@@ -386,6 +388,7 @@ func helpText(topic string) string {
 		out.WriteString("\nManage SkeleFoo\n")
 		row(officialInstallCommand, officialInstallInfo.Summary)
 		row(updateCommand, updateInfo.Summary)
+		row(rollbackCommand, rollbackInfo.Summary)
 		row(recoverCommand, recoverInfo.Summary)
 		row("update --check", "Query stable releases on GitHub.")
 		out.WriteString("  update --dry-run  Preview a possible update without changes.\n")
@@ -395,7 +398,7 @@ func helpText(topic string) string {
 				row(entry.Name, entry.Summary)
 			}
 		}
-		more = "  skelefoo help init\n  skelefoo help audit\n  skelefoo help skills\n  skelefoo help guides\n  skelefoo help update\n  skelefoo help install\n  skelefoo help recover\n  skelefoo help --format json\n"
+		more = "  skelefoo help init\n  skelefoo help audit\n  skelefoo help skills\n  skelefoo help guides\n  skelefoo help update\n  skelefoo help install\n  skelefoo help rollback\n  skelefoo help recover\n  skelefoo help --format json\n"
 	case auditCommand:
 		fmt.Fprintf(&out, "  skelefoo %s [--format human|json]\n%s\n", auditInfo.Usage, auditInfo.Summary)
 		out.WriteString("\nExamples\n  skelefoo audit .\n  skelefoo audit ./project --format json\n")
@@ -430,6 +433,9 @@ Requires a trusted macOS ARM64 release build with cgo.
 		out.WriteString("  skelefoo update [--to vX.Y.Z] [--yes]\n  skelefoo update --check\n  skelefoo update --dry-run [--to vX.Y.Z]\n")
 		out.WriteString(updateInfo.Summary)
 		out.WriteString("\nApplying requires an authorized exact source and target.\nWithout --yes, decline by default. Check and preview never write.\n")
+	case rollbackCommand:
+		fmt.Fprintf(&out, "  skelefoo %s [--format human|json]\n%s\n", rollbackInfo.Usage, rollbackInfo.Summary)
+		out.WriteString("Only the registered previous version is eligible.\nWithout --yes, decline by default. Use recover for a pending transition.\n")
 	case recoverCommand:
 		fmt.Fprintf(&out, "  skelefoo %s [--format human|json]\n%s\n", recoverInfo.Usage, recoverInfo.Summary)
 		out.WriteString("Authorizes the pending transition found under lock, if any.\nUse a trusted release executable by path if the launcher is unavailable.\n")
@@ -480,12 +486,16 @@ Target is the installation root. No files written.
 		for _, option := range updateInfo.Options {
 			row(option.Name, option.Description)
 		}
+	case rollbackCommand:
+		for _, option := range rollbackInfo.Options {
+			row(option.Name, option.Description)
+		}
 	case recoverCommand:
 		row(yesFlag, yesDescription)
 	}
 	row(helpFlag, "Show help without writing.")
 	row(formatFlag, "human (default) or json. Specify once.")
-	if topic != officialInstallCommand && topic != updateCommand && topic != recoverCommand && topic != guidesGroup && topic != listName && topic != showName && topic != auditCommand {
+	if topic != officialInstallCommand && topic != updateCommand && topic != rollbackCommand && topic != recoverCommand && topic != guidesGroup && topic != listName && topic != showName && topic != auditCommand {
 		row(verboseFlag, "Human operations only; not with --help.")
 	}
 	if topic == "" {
@@ -526,7 +536,7 @@ func humanDiagnostic(command string, problem *diagnostic) string {
 }
 
 func run(ctx context.Context, args []string, check releaseCheck, find releaseFinder) int {
-	command, topic, source, target, updateTarget, project, yes, jsonMode, verbose, updateCheck, updatePreview, problem := parse(args)
+	command, topic, source, target, versionTarget, project, yes, jsonMode, verbose, updateCheck, updatePreview, problem := parse(args)
 	var report skills.Report
 	var inventory audit.Report
 	var plan initResult
@@ -539,7 +549,7 @@ func run(ctx context.Context, args []string, check releaseCheck, find releaseFin
 		exit = usageExit
 	} else if command == updateCommand {
 		if updatePreview {
-			preview, problem = previewUpdate(ctx, check, find, updateTarget)
+			preview, problem = previewUpdate(ctx, check, find, versionTarget)
 			if preview.inspectionError != nil {
 				problem = &diagnostic{updateFailed, "Could not inspect the installation."}
 			}
@@ -549,13 +559,15 @@ func run(ctx context.Context, args []string, check releaseCheck, find releaseFin
 		} else if updateCheck {
 			update, problem = checkUpdate(context.Background(), check)
 		} else {
-			installed, update, problem, exit = runOfficialUpdate(ctx, updateTarget, yes, jsonMode, check, find)
+			installed, update, problem, exit = runOfficialUpdate(ctx, versionTarget, yes, jsonMode, check, find)
 		}
 		if (updateCheck || updatePreview) && problem != nil {
 			exit = failureExit
 		}
 	} else if command == officialInstallCommand {
 		installed, problem, exit = runOfficialInstall(yes, jsonMode)
+	} else if command == rollbackCommand {
+		installed, problem, exit = runOfficialRollback(ctx, versionTarget, yes, jsonMode)
 	} else if command == recoverCommand {
 		installed, problem, exit = runOfficialRecovery(ctx, yes, jsonMode)
 	} else if command == auditCommand {
@@ -587,7 +599,7 @@ func run(ctx context.Context, args []string, check releaseCheck, find releaseFin
 			switch command {
 			case helpCommand:
 				output.Result = discovery
-			case officialInstallCommand, recoverCommand:
+			case officialInstallCommand, rollbackCommand, recoverCommand:
 				output.Result = installed
 			case updateCommand:
 				if updatePreview {

@@ -40,6 +40,7 @@ Read engineering guides
 Manage SkeleFoo
   install         Enroll an authenticated release from local materials.
   update          Check, preview or apply an update.
+  rollback        Reactivate the retained SkeleFoo release offline.
   recover         Reconcile a pending SkeleFoo transition offline.
   update --check  Query stable releases on GitHub.
   update --dry-run  Preview a possible update without changes.
@@ -56,6 +57,7 @@ Learn more
   skelefoo help guides
   skelefoo help update
   skelefoo help install
+  skelefoo help rollback
   skelefoo help recover
   skelefoo help --format json
 ` + docsHelp
@@ -181,6 +183,7 @@ const jsonHelp = `{
       ]},
       {"name":"audit","summary":"Inventory a local project without writing files.","usage":"audit <directory>"},
       {"name":"install","summary":"Enroll an authenticated release from local materials.","usage":"install [--yes]","options":[{"name":"--yes","description":"Authorize this operation; required for JSON or without a terminal."}]},
+      {"name":"rollback","summary":"Reactivate the retained SkeleFoo release offline.","usage":"rollback [--to vX.Y.Z] [--yes]","options":[{"name":"--to","description":"Require this exact retained version."},{"name":"--yes","description":"Authorize this operation; required for JSON or without a terminal."}]},
       {"name":"recover","summary":"Reconcile a pending SkeleFoo transition offline.","usage":"recover [--yes]","options":[{"name":"--yes","description":"Authorize this operation; required for JSON or without a terminal."}]}
     ],
     "options":[
@@ -188,11 +191,52 @@ const jsonHelp = `{
       {"name":"--format","description":"Select human (default) or json output; specify once."}
     ],
     "formats":["human","json"],
-    "constraints":"No existing project required. Only an explicit update mode on a versioned build can contact GitHub. Only init without --dry-run can write project files. Install, update (without --check or --dry-run), and recover require separate authorization. Install and recover are offline. --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.",
+    "constraints":"No existing project required. Only an explicit update mode on a versioned build can contact GitHub. Only init without --dry-run can write project files. Install, update (without --check or --dry-run), rollback, and recover require separate authorization. Install, rollback, and recover are offline. --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.",
     "exit_codes":{"0":"success","1":"output write failure, local operation failure or update check failure","2":"operation has conflicts","3":"usage error (unknown command, invalid argument or invalid format)"},
-    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed","init.generation-failed","init.partial","update.check-failed","audit.inspect-failed","install.authorization-required","install.unsupported","install.trust-unconfigured","install.blocked","install.failed","update.authorization-required","update.unsupported","update.trust-unconfigured","update.blocked","update.failed","update.active-changed","recover.authorization-required","recover.unsupported","recover.trust-unconfigured","recover.blocked","recover.failed"]
+    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed","init.generation-failed","init.partial","update.check-failed","audit.inspect-failed","install.authorization-required","install.unsupported","install.trust-unconfigured","install.blocked","install.failed","update.authorization-required","update.unsupported","update.trust-unconfigured","update.blocked","update.failed","update.active-changed","recover.authorization-required","recover.unsupported","recover.trust-unconfigured","recover.blocked","recover.failed","rollback.authorization-required","rollback.blocked","rollback.failed"]
   }
 }`
+
+func TestRollbackCLI(t *testing.T) {
+	const rollbackHelp = `SkeleFoo v0.3.0  /  rollback
+  skelefoo rollback [--to vX.Y.Z] [--yes] [--format human|json]
+Reactivate the retained SkeleFoo release offline.
+Only the registered previous version is eligible.
+Without --yes, decline by default. Use recover for a pending transition.
+
+Options
+  --to            Require this exact retained version.
+  --yes           Authorize this operation; required for JSON or without a terminal.
+  --help          Show help without writing.
+  --format        human (default) or json. Specify once.
+` + moreHelp
+	for _, args := range []string{"help rollback", "rollback --help", "rollback --to v0.2.0 --yes --help"} {
+		probeUpdate(t, "v0.3.0", "offline", args, 0, rollbackHelp, "")
+	}
+	for _, tc := range []struct {
+		args, id, message string
+		code              int
+	}{
+		{"rollback", "rollback.authorization-required", "Rollback requires --yes without an interactive terminal or with JSON output.", 2},
+		{"rollback --to v0.2.0", "rollback.authorization-required", "Rollback requires --yes without an interactive terminal or with JSON output.", 2},
+		{"rollback --from v0.3.0", "usage.invalid-argument", `Invalid argument: "--from".`, 3},
+		{"rollback --check", "usage.invalid-argument", `Invalid argument: "--check".`, 3},
+		{"rollback --dry-run", "usage.invalid-argument", `Invalid argument: "--dry-run".`, 3},
+		{"rollback --yes --yes", "usage.invalid-argument", "Specify --yes only once.", 3},
+		{"rollback --help --help", "usage.invalid-argument", "Specify --help only once.", 3},
+		{"rollback --to", "usage.invalid-argument", "Missing value for --to. Expected vX.Y.Z.", 3},
+		{"rollback --to 0.2.0", "usage.invalid-argument", `Invalid --to version: "0.2.0". Expected vX.Y.Z.`, 3},
+		{"rollback --to v0.2.0-rc.1", "usage.invalid-argument", `Invalid --to version: "v0.2.0-rc.1". Expected vX.Y.Z.`, 3},
+		{"rollback --to v0.2.0 --to v0.1.0", "usage.invalid-argument", "Specify --to only once.", 3},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			probeUpdate(t, "v0.3.0", "offline", tc.args, tc.code, "", "Error: "+tc.message+"\nNext: skelefoo help rollback\n")
+			want := fmt.Sprintf(`{"api_version":"v1","command":"rollback","ok":false,"error":{"id":%q,"message":%q}}`, tc.id, tc.message)
+			probeUpdate(t, "v0.3.0", "offline", tc.args+" --format json", tc.code, want, "")
+		})
+	}
+	probeUpdate(t, "dev", "offline", "rollback --yes --format json", 2, `{"api_version":"v1","command":"rollback","ok":false,"error":{"id":"rollback.blocked","message":"Rollback requires an exact stable release build (vX.Y.Z)."}}`, "")
+}
 
 func TestInjectedVersion(t *testing.T) {
 	if testing.Short() {
@@ -238,6 +282,7 @@ func TestInjectedVersion(t *testing.T) {
 		{"install", "Official installation", "official installation"},
 		{"update", "Update", "update"},
 		{"recover", "Recovery", "recover"},
+		{"rollback", "Rollback", "rollback"},
 	} {
 		home := t.TempDir()
 		args := []string{tc.command, "--format", "json", "--yes"}
@@ -251,6 +296,9 @@ func TestInjectedVersion(t *testing.T) {
 		id, message := tc.command+".unsupported", tc.label+" requires macOS ARM64 with cgo and a non-elevated user."
 		if supportsActivation && os.Geteuid() > 0 && os.Geteuid() == os.Getuid() && os.Getegid() == os.Getgid() {
 			id, message = tc.command+".trust-unconfigured", "This build has no valid pinned public identity for "+tc.purpose+"."
+		}
+		if tc.command == "rollback" {
+			id = "rollback.blocked"
 		}
 		want := fmt.Sprintf(`{"api_version":"v1","command":%q,"ok":false,"error":{"id":%q,"message":%q}}`+"\n", tc.command, id, message)
 		if stdout != want {

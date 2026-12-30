@@ -395,8 +395,9 @@ matching archive. With `--to`, only that exact newer tag is eligible:
 application authenticates it or fails, even if preview could not confirm
 availability. Equal and older tags are rejected, including retained tags.
 An eligible exact retained target is reactivated offline instead of downloaded.
-There is no standalone rollback command. A successful transition retains the
-formerly active release.
+A successful transition retains the formerly active release. Use
+[`rollback`](#roll-back-to-the-retained-release) to reactivate that release
+regardless of version order.
 
 The terminal prompt names both versions and defaults to no. Without a terminal
 or with JSON, `--yes` is required; JSON alone is not consent. The engine verifies
@@ -413,6 +414,40 @@ release report without attempting activation. Refusals exit 2, including
 `update.active-changed` for a stale source. Operation or output failure exits
 1; an output failure does not undo a change. Check the observed state before
 retrying.
+
+### Roll back to the retained release
+
+Use the active executable of a compatible registered installation. Rollback
+has the same release build and pinned identity requirements as
+[update](#apply-an-update), and is not in the published v0.5.0 binary.
+
+```sh
+skelefoo rollback
+skelefoo rollback --to vX.Y.Z
+skelefoo rollback --to vX.Y.Z --yes --format json
+```
+
+By default, rollback selects the registered previous version. Use `--to` to
+require that exact tag; no other destination is eligible. Rollback reauthenticates
+both releases under the engine's lock, without discovery or downloads. It
+does not adopt historical or externally managed installations. On success
+the releases swap roles; switching back requires fresh authorization.
+
+The prompt names the retained and active versions and defaults to no.
+Use `--yes` with JSON or without a terminal; selecting JSON alone does not
+authorize changes. If the confirmed pair no longer matches, the CLI does
+not choose another pair or retry. A tag pair does not detect intervening
+changes back to that same pair. If a transition is pending, preserve the
+installation and run [`recover` separately](#recover-an-interrupted-transition).
+
+JSON v1 uses `command: "rollback"` and on success reports
+`status: "reactivated"` with the observed `version`, `previous_version`,
+`home` and `launcher`. Refusals exit 2 with
+`rollback.authorization-required` or `rollback.blocked`, including a stale
+pair or unavailable target. An operation error reports `rollback.failed`
+and exits 1. After an operation or output failure, check the observed state
+before retrying: failure does not guarantee that the active version stayed
+unchanged.
 
 ### Read engineering guides offline
 
@@ -463,6 +498,7 @@ Both forms show the same human help without running the operation:
 | Preview skill installation | `skelefoo help skills install` | `skelefoo skills install --help` |
 | Install the official CLI | `skelefoo help install` | `skelefoo install --help` |
 | Manage updates | `skelefoo help update` | `skelefoo update --help` |
+| Roll back the official CLI | `skelefoo help rollback` | `skelefoo rollback --help` |
 | Recover the official CLI | `skelefoo help recover` | `skelefoo recover --help` |
 
 In human mode these topics now exit 0 instead of 3 after `help`. Invalid arguments still produce usage errors even with `--help`.
