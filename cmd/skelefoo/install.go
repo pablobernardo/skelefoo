@@ -16,9 +16,9 @@ import (
 	"github.com/pablobernardo/skeleupdate"
 )
 
-// A production release must pin the independently established public identity
+// The independently established Minisign Ed25519 public identity is pinned
 // in source. Neither the distribution nor a runtime option can supply it.
-const officialInstallPublicKey = ""
+const officialInstallPublicKey = "RWT6ffLHRwCKLsc7FhUmwbTHaP/wlhigmqMSATvp97hrsKoUX4bHDJ4R"
 
 const pendingFirstInstallAdvice = "Wait for any active installation process to finish. If it is still pending, run recover from a trusted release build"
 

@@ -10,9 +10,11 @@ The examples use relative paths from that directory. Stop if a command fails une
 
 ## Install an authenticated release
 
-**Not enabled in the published v0.5.0 binary or this checkout.** Follow these
-steps only for a later release announced with a pinned official identity.
-You do not need Go, a repository checkout, or SkeleHub.
+**Not available in the published v0.5.0 binary.** This checkout pins the
+official Minisign identity, but the workflow below requires a later,
+authenticated stable release with matching signed materials. A development
+build cannot enroll a release. You do not need Go, a repository checkout, or
+SkeleHub to install an eligible release.
 
 1. Download the matching `skelefoo_vX.Y.Z_darwin_arm64.tar.gz`, `SHA256SUMS`,
    and `SHA256SUMS.minisig` into a fresh private directory. Before running any
@@ -380,9 +382,9 @@ usage errors exit 3.
 ### Apply an update
 
 These forms are implemented in this checkout, not the published v0.5.0 binary.
-They require a trusted native macOS ARM64 release build with cgo, a pinned
-public identity, and a compatible registered installation running its active
-release. This checkout's production pin is empty.
+They require a trusted native macOS ARM64 release build with cgo, the
+embedded official public identity, and a compatible registered installation
+running its active release.
 
 ```sh
 skelefoo update
