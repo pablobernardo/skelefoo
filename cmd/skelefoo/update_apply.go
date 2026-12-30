@@ -42,11 +42,7 @@ func runOfficialUpdate(ctx context.Context, requested string, yes, jsonMode bool
 		return installResult{}, updateResult{}, &diagnostic{updateApplyFailed, "Could not inspect the installation."}, failureExit
 	}
 	if len(plan.Blockers) != 0 {
-		message := updateBlockerMessage(plan.Blockers[0])
-		if plan.Blockers[0] == "recovery_required" {
-			message += " Run recover separately from a trusted release build."
-		}
-		return installResult{}, updateResult{}, &diagnostic{"update.blocked", message}, conflictExit
+		return installResult{}, updateResult{}, &diagnostic{"update.blocked", activationBlockerMessage(plan.Blockers[0])}, conflictExit
 	}
 	target := requested
 	if target == "" {
@@ -60,32 +56,50 @@ func runOfficialUpdate(ctx context.Context, requested string, yes, jsonMode bool
 	}
 
 	from := plan.ActiveVersion
-	mutate := skeleupdate.Update
-	status, action := "updated", fmt.Sprintf("Update SkeleFoo from %s to %s", from, target)
 	if plan.hasRetainedTarget(target) {
-		mutate = skeleupdate.Rollback
-		status, action = "reactivated", fmt.Sprintf("Reactivate retained SkeleFoo %s (currently %s)", target, from)
+		result, problem, code := reactivateOfficialInstallation(ctx, home, cfg, yes, updateCommand, "Update", from, target)
+		return result, updateResult{}, problem, code
 	}
-	result, problem, code := changeOfficialInstallation(ctx, home, cfg, yes, updateCommand, "Update", status, action, target, from,
-		func(ctx context.Context) error { return mutate(ctx, cfg, from, target) })
+	action := fmt.Sprintf("Update SkeleFoo from %s to %s", from, target)
+	result, problem, code := changeOfficialInstallation(ctx, home, cfg, yes, updateCommand, "Update", "updated", action, target, from,
+		func(ctx context.Context) error { return skeleupdate.Update(ctx, cfg, from, target) })
 	return result, updateResult{}, problem, code
 }
 
-// Recovery and update have the same product trust and terminal requirements
-// as enrollment, but neither creates the installation's parent directories.
+func reactivateOfficialInstallation(ctx context.Context, home string, cfg skeleupdate.InstallConfig, yes bool,
+	command, operation, from, target string,
+) (installResult, *diagnostic, int) {
+	action := fmt.Sprintf("Reactivate retained SkeleFoo %s (currently %s)", target, from)
+	return changeOfficialInstallation(ctx, home, cfg, yes, command, operation, "reactivated", action, target, from,
+		func(ctx context.Context) error { return skeleupdate.Rollback(ctx, cfg, from, target) })
+}
+
+func activationBlockerMessage(blocker string) string {
+	message := updateBlockerMessage(blocker)
+	if blocker == "recovery_required" {
+		message += " Run recover separately from a trusted release build."
+	}
+	return message
+}
+
+// These mutations share enrollment's product trust and terminal requirements,
+// but never create the installation's parent directories.
 func mutationConfig(command, operation string, yes, jsonMode bool) (string, skeleupdate.InstallConfig, *diagnostic) {
 	refuse := func(reason, message string) (string, skeleupdate.InstallConfig, *diagnostic) {
-		return "", skeleupdate.InstallConfig{}, &diagnostic{command + "." + reason, operation + " " + message}
+		if command == rollbackCommand && reason != "authorization-required" {
+			reason = "blocked"
+		}
+		return "", skeleupdate.InstallConfig{}, &diagnostic{command + "." + reason, message}
 	}
 	switch {
 	case needsAuthorization(yes, jsonMode):
-		return refuse("authorization-required", "requires --yes without an interactive terminal or with JSON output.")
+		return refuse("authorization-required", operation+" requires --yes without an interactive terminal or with JSON output.")
 	case !validRequestedVersion(version):
-		return refuse("unsupported", "requires an exact stable release build (vX.Y.Z).")
+		return refuse("unsupported", operation+" requires an exact stable release build (vX.Y.Z).")
 	case !supportedInstallUser():
-		return refuse("unsupported", "requires macOS ARM64 with cgo and a non-elevated user.")
+		return refuse("unsupported", operation+" requires macOS ARM64 with cgo and a non-elevated user.")
 	case !configuredInstallPin(officialInstallPublicKey):
-		return "", skeleupdate.InstallConfig{}, &diagnostic{command + ".trust-unconfigured", "This build has no valid pinned public identity for " + command + "."}
+		return refuse("trust-unconfigured", "This build has no valid pinned public identity for "+command+".")
 	default:
 		return officialInstallConfig(command + ".blocked")
 	}
@@ -135,6 +149,9 @@ func changeOfficialInstallation(ctx context.Context, home string, cfg skeleupdat
 	switch {
 	case err == nil:
 		message = operation + " completed, but the expected confirmed installation could not be observed."
+	case command == rollbackCommand && (errors.Is(err, skeleupdate.ErrRollbackUnavailable) || errors.Is(err, skeleupdate.ErrActiveChanged)):
+		id, code = rollbackBlocked, conflictExit
+		message = "The authorized rollback pair is no longer available. Authorization is stale; select and authorize the rollback again."
 	case errors.Is(err, skeleupdate.ErrActiveChanged):
 		id, code = updateActiveChanged, conflictExit
 		message = "The active version changed after selection. Authorization is stale; select and authorize the update again."
@@ -142,5 +159,9 @@ func changeOfficialInstallation(ctx context.Context, home string, cfg skeleupdat
 		id, code = "update.blocked", conflictExit
 		message = fmt.Sprintf("The authorized update is no longer available: %q.", err)
 	}
-	return result, &diagnostic{id, fmt.Sprintf("%s Observed state: %s. Inspect %q and %q before retrying.", message, result.observed, cfg.Home, cfg.Launcher)}, code
+	message = fmt.Sprintf("%s Observed state: %s. Inspect %q and %q before retrying.", message, result.observed, cfg.Home, cfg.Launcher)
+	if command == rollbackCommand && inspectErr == nil && info.Status == skeleupdate.RecoveryRequired {
+		message += " Run recover separately from a trusted release build."
+	}
+	return result, &diagnostic{id, message}, code
 }

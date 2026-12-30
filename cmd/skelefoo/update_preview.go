@@ -118,20 +118,7 @@ func planUpdate(release updateResult, requested string) updatePreviewResult {
 		p.Status = retainedTarget
 	}
 	if destination != "" && blocker == "" {
-		switch p.Installation {
-		case "managed":
-			if p.ManagementStatus == "legacy" {
-				blocker = "migration_required"
-			} else if !supportsActivation {
-				blocker = "unsupported_build"
-			} else if !p.updateCompatible {
-				blocker = "incompatible_registration"
-			}
-		case "portable":
-			blocker = "unmanaged_installation"
-		case "external":
-			blocker = "external_installation"
-		}
+		blocker = p.activationBlocker()
 	}
 	switch {
 	case blocker != "":
@@ -148,6 +135,25 @@ func planUpdate(release updateResult, requested string) updatePreviewResult {
 		}
 	}
 	return p
+}
+
+func (p *updatePreviewResult) activationBlocker() string {
+	switch p.Installation {
+	case "managed":
+		switch {
+		case p.ManagementStatus == "legacy":
+			return "migration_required"
+		case !supportsActivation:
+			return "unsupported_build"
+		case !p.updateCompatible:
+			return "incompatible_registration"
+		}
+	case "portable":
+		return "unmanaged_installation"
+	case "external":
+		return "external_installation"
+	}
+	return ""
 }
 
 func (p *updatePreviewResult) hasRetainedTarget(destination string) bool {
