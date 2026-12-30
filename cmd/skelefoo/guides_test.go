@@ -54,13 +54,13 @@ func testGuides(t *testing.T, binary string) {
 		meta["content"] = body
 		expected, _ := json.Marshal(meta)
 		delete(meta, "content")
-		assertJSON(t, check(args+" --format json", 0, ""), `{"api_version":"v1","command":"guides.show","ok":true,"result":{"knowledge_version":"0.3.0","guide":`+string(expected)+`}}`)
+		assertJSON(t, check(args+" --format json", 0, ""), `{"api_version":"v1","command":"guides.show","ok":true,"result":{"knowledge_version":"0.4.0","guide":`+string(expected)+`}}`)
 	}
 	if got := check("guides list", 0, ""); got != list.String() {
 		t.Errorf("unexpected list %q", got)
 	}
 	expected, _ := json.Marshal(catalog)
-	assertJSON(t, check("guides list --format json", 0, ""), `{"api_version":"v1","command":"guides.list","ok":true,"result":{"knowledge_version":"0.3.0","guides":`+string(expected)+`}}`)
+	assertJSON(t, check("guides list --format json", 0, ""), `{"api_version":"v1","command":"guides.list","ok":true,"result":{"knowledge_version":"0.4.0","guides":`+string(expected)+`}}`)
 	for _, topic := range []string{"guides", "guides list", "guides show"} {
 		out := check("help "+topic, 0, "")
 		if !strings.Contains(out, "skelefoo "+topic) || out != check(topic+" --help", 0, "") {

@@ -50,3 +50,5 @@ Keep stdout and stderr distinct. Preserve structured discovery, established diag
 exit codes and machine contracts. Never add presentation escapes to JSON, even with forced human color.
 Compare representative invocations before and after a presentation change, checking both streams,
 exit status and filesystem effects. Treat changes to accepted syntax or structured output as compatibility decisions.
+
+Suppose only global help should expand. Check that an existing command is now discoverable instead of requiring byte-identical help. If the parser changed, compare affected commands on both versions. Choose relevant cases: `--` before a positional argument, an empty argument, repeated or unknown options, and command help. Preserve unaffected JSON, diagnostics, exit codes and filesystem behavior.

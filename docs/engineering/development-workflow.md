@@ -2,49 +2,38 @@
 
 Status: Recommended practice · Voluntary adoption
 
-Aim to review one stable outcome with its tests and documentation. Use these steps within your project's existing controls, not as extra approval gates. For a wording fix, reading the diff and checking links may be enough. For a shared parser, compare affected commands against the previous version.
+Use the project's existing controls and records. These practices add no approval gates.
 
-## Define
+## Agree on the outcome
 
-Agree on the observable result and what must stay the same. Identify affected consumers and choose a baseline before editing. Estimate engineering effort from the contracts at risk and review effort from the decisions and evidence a reviewer needs, not just line count.
+The maintainer sets the outcome and limits. The agent checks the baseline, affected consumers and prior decisions. Estimate three budgets separately: engineering to build and maintain the product, verification to prepare, run and clean up checks and preserve evidence, and review to understand the change independently and decide. Line count alone predicts none of them. Watch for costs shifted between budgets; remove a step only if its guarantee still holds.
 
-Use the relevant prompts in an existing request:
+If the request already defines scope, acceptance and permissions, proceed. Otherwise propose only what's missing. For example, proposal A adds examples to global help and checks that JSON and exit codes stay unchanged. If both parties can identify the exact proposal, a brief reply works:
 
-```text
-Objective: What should the user be able to do?
-Scope: Which behaviors change?
-Compatibility: What must still work as before?
-Acceptance: Which examples demonstrate success or rejection?
-Out of scope: What should stay untouched?
-Authorization: Which actions are allowed, and where should work stop?
-```
+> Authorize A as written. Edit and test locally. Stop before committing.
 
-## Build and check
+Resolve routine failures within scope without asking again. Pause affected work at required stops or when scope or authority becomes unclear.
 
-Exercise the requested behavior through its public interface. Prefer deterministic checks. For example, when adding human-readable output, run the same inputs against the baseline and candidate to compare unchanged JSON, exit codes and diagnostics. Check for unintended writes on rejection.
+## Check and review
 
-## Verify and stabilize
+Prefer deterministic checks through the public interface. For a wording fix, inspect the diff and links. For a shared parser, compare affected commands against the baseline, including diagnostics and unintended writes on rejection.
 
-Where the project allows, complete applicable independent verification against the request before final technical review. Resolve foreseeable changes first. Reuse results only while the relevant code, inputs and conditions still match; repeat affected checks after edits.
+Stabilize one outcome with its tests and documentation. Where permitted, complete applicable independent verification before final review. Reuse [evidence](verification-and-evidence.md) only while the candidate, inputs, scope and conditions it covers still match.
 
-Identify the candidate that delivery controls will evaluate. Confirm the baseline, included files and treatment of untracked work before freezing the change. Do not assume approval transfers between different candidate representations.
+Show reviewers what should change, what must stay compatible and how to reproduce the comparison. Use permitted channels. Confirm the base, exact tree and included paths. Include intended new files; exclude unrelated work and private records.
 
-See [verification and evidence](verification-and-evidence.md) for choosing checks and deciding which results to reuse.
+If local commits are authorized and the project permits it, review the verified delivery range directly after confirming its tree. Don't assume identical diffs transfer approval between review targets. Follow required reviews and recheck affected behavior after authorized corrections.
 
-Can a reviewer distinguish intentional changes from preserved behavior? Point to the request, reproducible examples and any untested conditions through supported channels.
+Treat a finding as a claim to test. A blocked review is neither approval nor proof of a defect. Even decisive counterevidence cannot lift an administrative restriction. Preserve the candidate, finding and evidence; identify what remains unresolved and who can act.
 
-## Review
+## Hand off or finish
 
-Focus scrutiny on the consequences of failure. Follow required reviews even when tests pass. For a reported regression, compare the same case on both versions. Correct only within the authorized scope and revalidate the changed candidate.
+For work spanning sessions, link the request, decisions and evidence in the existing record. Note open questions. On resumption, check the current tree and authorization against those sources. Session memory helps locate them but grants no permission.
 
-If blocked, preserve the candidate, finding and available evidence. State what remains unknown and who can authorize the next step. A blocked review is neither approval nor proof of a defect.
+Tailor the report to the decision. A wording fix may need only the result and check. For acceptance, identify the candidate, evidence, limitations and decision needed. If none is needed, don't ask for confirmation.
 
-## Integrate
+Technical approval is not acceptance. Before integration, confirm delivery authorization and match the result to the reviewed candidate.
 
-Confirm the result still matches the reviewed candidate and delivery is authorized. Keep links to reusable evidence in the existing change record rather than copying logs.
+Keep practices whose benefits justify their cost. Compare similar changes, including rework and defects discovered after delivery. A shorter review that missed a regression may cost more overall. Missing measurements are unknown, not zero.
 
-## Improve the workflow
-
-Use evidence from real changes to identify avoidable rework. Compare similar outcomes, account for escaped defects and keep only practices whose benefits justify their cost. Missing measurements remain unknown.
-
-See [governance](../../GOVERNANCE.md) for review and adoption policy and [engineering philosophy](../philosophy.md) for the reasoning behind deterministic checks.
+See [governance](../../GOVERNANCE.md) and [engineering philosophy](../philosophy.md).
