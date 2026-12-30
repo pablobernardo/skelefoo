@@ -114,12 +114,15 @@ acceptance or installation through SkeleUpdate.
 
 ## Build for official installation, update, rollback and recovery
 
-The published v0.5.0 binary, normal development builds and this unpinned
-checkout cannot enroll an official release. When the maintainer establishes
-the product identity, pin only its canonical public line in the compile-time
-`officialInstallPublicKey` constant in [install.go](../../cmd/skelefoo/install.go).
-There is no linker, environment or CLI override for the key. `main.version`
-still identifies the exact stable `vX.Y.Z` tag selected for enrollment.
+This checkout pins the official Minisign Ed25519 identity (`2E8A0047C7F27DFA`)
+in the compile-time `officialInstallPublicKey` constant in
+[install.go](../../cmd/skelefoo/install.go). Only the canonical public key
+line is embedded. There is no linker, environment or CLI override for the key.
+The pin lets eligible stable native builds proceed to the existing enrollment,
+update, rollback and recovery checks; it does not authorize an operation or
+publish a release. The published v0.5.0 binary and normal `dev` builds cannot
+use these operations. `main.version` still identifies the exact stable
+`vX.Y.Z` tag selected for enrollment.
 
 For this capability use the native Apple silicon profile evaluated above:
 `GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0`,
@@ -139,8 +142,8 @@ record to simulate or force recovery. The same product trust and layout policy
 applies to enrollment, update, reactivation and recovery.
 
 For a synthetic test build only, use a temporary `go build -overlay` mapping
-for `cmd/skelefoo/install.go` that replaces `const officialInstallPublicKey = ""`
-with the fixture's public line. Set `-ldflags='-X main.version=vX.Y.Z'` to the
+for `cmd/skelefoo/install.go` that replaces the official `officialInstallPublicKey`
+value with the fixture's distinct public line. Set `-ldflags='-X main.version=vX.Y.Z'` to the
 matching fixture tag. Use a fresh physical temporary `HOME` and distribution
 on local APFS. Keep the key, overlay, build output and signed fixtures outside
 the worktree. The signed trusted comment is
@@ -164,11 +167,20 @@ identity. It does not authenticate existing releases. See the shared
 [Minisign 2.0.1](https://github.com/jedisct1/minisign/releases/tag/2.0.1)
 defaults to SLH-DSA. Select Ed25519 explicitly; use modern prehashed signatures
 (`ED`), never legacy `-l`. Minisign is not an end-user runtime dependency.
+Neither SkeleFoo nor its release verification requires `skelesign` or
+`pb-macos-scripts`.
 
 ### Once per product — human only
 
-Use a trusted Minisign binary in a separate signing environment without agents,
-not a checkout or test VM. In a new private directory outside the repository:
+SkeleFoo verifies the release manifest against its pinned public key. The
+maintainer alone controls production signing and must keep the private key
+and passphrase out of repositories, test VMs, agent access, logs and evidence.
+Use trusted Minisign in a terminal you control. You may use your usual
+development account while agents work on unrelated materials. This operational
+separation does not isolate you from hostile processes running as the same
+user. A separate signing environment is optional. Do not regenerate the pinned
+SkeleFoo identity. For a new product identity, use a new private directory
+outside the repository:
 
 ```sh
 umask 077
@@ -192,7 +204,8 @@ the trust root from the release being verified.
 2. The maintainer copies only the manifest into a fresh private signing directory.
    Set `TAG` and `APPROVED_SHA256` from the independent approval record (the
    latter is the **manifest** digest), and `KEY_PATH` to the product key's
-   absolute path. Check the identity, then run this block in the signing shell:
+   absolute path. Check the identity, then run this block directly in the
+   trusted Terminal session:
 
 ```sh
 (

@@ -305,12 +305,17 @@ func installIntegrationOverlay(t *testing.T, root, source, public string, extra 
 	original := filepath.Join(source, "cmd", "skelefoo", "install.go")
 	data, err := os.ReadFile(original)
 	requireFixture(t, err)
-	const emptyPin = `const officialInstallPublicKey = ""`
-	if bytes.Count(data, []byte(emptyPin)) != 1 {
-		t.Fatal("synthetic overlay requires exactly one empty compile-time pin")
+	if public == officialInstallPublicKey {
+		t.Fatal("synthetic overlay requires an identity distinct from the official pin")
+	}
+	const declaration = "const officialInstallPublicKey = %q"
+	pinned := []byte(fmt.Sprintf(declaration, officialInstallPublicKey))
+	if bytes.Count(data, pinned) != 1 {
+		t.Fatal("synthetic overlay requires exactly one official compile-time pin")
 	}
 	replacement := filepath.Join(root, "install.go")
-	requireFixture(t, os.WriteFile(replacement, bytes.ReplaceAll(data, []byte(emptyPin), []byte(fmt.Sprintf("const officialInstallPublicKey = %q", public))), 0600))
+	synthetic := []byte(fmt.Sprintf(declaration, public))
+	requireFixture(t, os.WriteFile(replacement, bytes.Replace(data, pinned, synthetic, 1), 0600))
 	overlay := filepath.Join(root, "overlay.json")
 	replacements := map[string]string{original: replacement}
 	for path, fixture := range extra {
@@ -319,7 +324,7 @@ func installIntegrationOverlay(t *testing.T, root, source, public string, extra 
 	mapping, err := json.Marshal(map[string]any{"Replace": replacements})
 	requireFixture(t, err)
 	requireFixture(t, os.WriteFile(overlay, mapping, 0600))
-	t.Logf("install.go candidate SHA256=%x; overlay replaces only empty public pin", sha256.Sum256(data))
+	t.Logf("install.go candidate SHA256=%x; overlay replaces only the official public pin in install.go", sha256.Sum256(data))
 	return overlay
 }
 

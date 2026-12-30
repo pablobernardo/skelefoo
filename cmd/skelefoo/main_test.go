@@ -12,6 +12,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"aead.dev/minisign"
 )
 
 const humanHelp = `SkeleFoo dev  /  Developer tools (offline by default)
@@ -238,6 +240,25 @@ Options
 	probeUpdate(t, "dev", "offline", "rollback --yes --format json", 2, `{"api_version":"v1","command":"rollback","ok":false,"error":{"id":"rollback.blocked","message":"Rollback requires an exact stable release build (vX.Y.Z)."}}`, "")
 }
 
+func TestOfficialInstallPublicIdentity(t *testing.T) {
+	const publicLine = "RWT6ffLHRwCKLsc7FhUmwbTHaP/wlhigmqMSATvp97hrsKoUX4bHDJ4R"
+	const publicFile = "untrusted comment: minisign public key 2E8A0047C7F27DFA\n" + publicLine + "\n"
+	if officialInstallPublicKey != publicLine {
+		t.Errorf("official pin = %q; want exact public line %q", officialInstallPublicKey, publicLine)
+	}
+	if !configuredInstallPin(officialInstallPublicKey) {
+		t.Error("official pin does not pass the canonical Ed25519 pin check")
+	}
+	var public minisign.PublicKey
+	if err := public.UnmarshalText([]byte(officialInstallPublicKey)); err != nil {
+		t.Fatalf("Minisign could not parse the official pin: %v", err)
+	}
+	got, err := public.MarshalText()
+	if err != nil || string(got) != publicFile {
+		t.Errorf("Minisign public file = %q (error: %v); want %q", got, err, publicFile)
+	}
+}
+
 func TestInjectedVersion(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds and runs the standalone executable")
@@ -278,36 +299,46 @@ func TestInjectedVersion(t *testing.T) {
 		}
 	}
 
-	for _, tc := range []struct{ command, label, purpose string }{
-		{"install", "Official installation", "official installation"},
-		{"update", "Update", "update"},
-		{"recover", "Recovery", "recover"},
-		{"rollback", "Rollback", "rollback"},
+	for _, tc := range []struct {
+		command, label string
+		options        []string
+	}{
+		{"install", "Official installation", nil},
+		{"update", "Update", []string{"--to", "v0.2.0"}},
+		{"recover", "Recovery", nil},
+		{"rollback", "Rollback", nil},
 	} {
-		home := t.TempDir()
-		args := []string{tc.command, "--format", "json", "--yes"}
-		cmd := exec.Command(binary, args...)
-		cmd.Dir = dir
-		cmd.Env = []string{"HOME=" + home}
-		exit, stdout, stderr := invokeCLI(t, cmd, false)
-		if exit != 2 || stderr != "" {
-			t.Errorf("%v: exit=%d, stderr=%q; want exit 2 and no stderr", args, exit, stderr)
-		}
-		id, message := tc.command+".unsupported", tc.label+" requires macOS ARM64 with cgo and a non-elevated user."
-		if supportsActivation && os.Geteuid() > 0 && os.Geteuid() == os.Getuid() && os.Getegid() == os.Getgid() {
-			id, message = tc.command+".trust-unconfigured", "This build has no valid pinned public identity for "+tc.purpose+"."
-		}
-		if tc.command == "rollback" {
-			id = "rollback.blocked"
-		}
-		want := fmt.Sprintf(`{"api_version":"v1","command":%q,"ok":false,"error":{"id":%q,"message":%q}}`+"\n", tc.command, id, message)
-		if stdout != want {
-			t.Errorf("%v: stdout=%q; want %q", args, stdout, want)
-		}
-		entries, err := os.ReadDir(home)
-		if err != nil || len(entries) != 0 {
-			t.Errorf("HOME must remain empty: %v (read: %v)", entries, err)
-		}
+		t.Run(tc.command, func(t *testing.T) {
+			id, message := tc.command+".unsupported", tc.label+" requires macOS ARM64 with cgo and a non-elevated user."
+			if supportsActivation && os.Geteuid() > 0 && os.Geteuid() == os.Getuid() && os.Getegid() == os.Getgid() {
+				id, message = tc.command+".blocked", "HOME must be a clean absolute path to a private, physical directory."
+			}
+			if tc.command == "rollback" {
+				id = "rollback.blocked"
+			}
+			for _, format := range []string{"human", "json"} {
+				t.Run(format, func(t *testing.T) {
+					args := append([]string{tc.command, "--yes", "--format", format}, tc.options...)
+					cmd := exec.Command(binary, args...)
+					cmd.Dir = t.TempDir()
+					// With a pin, the relative HOME is refused before any path inspection or discovery.
+					cmd.Env = []string{"HOME=."}
+					wantOut, wantErr := "", "Error: "+message+"\nNext: skelefoo help "+tc.command+"\n"
+					if format == "json" {
+						wantOut = fmt.Sprintf(`{"api_version":"v1","command":%q,"ok":false,"error":{"id":%q,"message":%q}}`+"\n", tc.command, id, message)
+						wantErr = ""
+					}
+					exit, stdout, stderr := invokeCLI(t, cmd, false)
+					if exit != 2 || stdout != wantOut || stderr != wantErr {
+						t.Errorf("exit=%d stdout=%q stderr=%q; want exit=2 stdout=%q stderr=%q", exit, stdout, stderr, wantOut, wantErr)
+					}
+					entries, err := os.ReadDir(cmd.Dir)
+					if err != nil || len(entries) != 0 {
+						t.Errorf("working directory (HOME) must remain empty: %v (read: %v)", entries, err)
+					}
+				})
+			}
+		})
 	}
 }
 
