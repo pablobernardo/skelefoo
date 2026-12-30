@@ -17,16 +17,18 @@ import (
 )
 
 const updateHelp = `SkeleFoo dev  /  update
+  skelefoo update [--to vX.Y.Z] [--yes]
   skelefoo update --check
   skelefoo update --dry-run [--to vX.Y.Z]
-Check stable releases on GitHub or preview an update.
-Choose one mode. Development builds skip the network.
-No files downloaded or installed.
+Check, preview or apply an update.
+Applying requires an authorized exact source and target.
+Without --yes, decline by default. Check and preview never write.
 
 Options
   --check         Check only; never download or install.
   --dry-run       Preview applicability and planned actions; never write files.
-  --to            Preview an exact newer stable version (requires --dry-run).
+  --to            Select an exact newer stable version for preview or application.
+  --yes           Authorize this operation; required for JSON or without a terminal.
   --help          Show help without writing.
   --format        human (default) or json. Specify once.
 
@@ -193,11 +195,10 @@ func TestUpdateCLI(t *testing.T) {
 			probeUpdate(t, "v0.1.0", scenario, "update --check --format json", 1, `{"api_version":"v1","command":"update","ok":false,"error":{"id":"update.check-failed","message":"`+message+`"}}`, "")
 		})
 	}
-	for _, args := range []string{"help update", "update --help", "update --check --help"} {
+	for _, args := range []string{"help update", "update --help", "update --check --help", "update --to v0.4.0 --yes --help"} {
 		probeUpdate(t, "v0.2.0", "offline", args, 0, strings.Replace(updateHelp, " dev ", " v0.2.0 ", 1), "")
 	}
 	for args, msg := range map[string]string{
-		"update":                      "Specify update --check to check for stable releases.",
 		"update --check extra":        `Invalid argument: "extra".`,
 		"update --check --check":      "Specify --check only once.",
 		"update --check --format xml": `Invalid format: "xml". Expected human or json.`,
@@ -206,6 +207,36 @@ func TestUpdateCLI(t *testing.T) {
 	}
 	probeUpdate(t, "v0.2.0", "offline", "update --check --verbose --format json", 3, `{"api_version":"v1","command":"update","ok":false,"error":{"id":"usage.invalid-argument","message":"Invalid argument: \"--verbose\"."}}`, "")
 	probeUpdate(t, "v0.2.0", "offline", "version", 0, "v0.2.0\n", "")
+}
+
+func TestMutationCLI(t *testing.T) {
+	const authorization = " requires --yes without an interactive terminal or with JSON output."
+	for _, tc := range []struct {
+		args, command, id, message string
+		exit                       int
+	}{
+		{"update", "update", "update.authorization-required", "Update" + authorization, 2},
+		{"update --to v0.4.0", "update", "update.authorization-required", "Update" + authorization, 2},
+		{"recover", "recover", "recover.authorization-required", "Recovery" + authorization, 2},
+		{"install --recover --yes", "install", "usage.invalid-argument", `Invalid argument: "--recover".`, 3},
+		{"update --check --yes", "update", "usage.invalid-argument", "Cannot combine --yes with --check or --dry-run.", 3},
+		{"update --dry-run --yes", "update", "usage.invalid-argument", "Cannot combine --yes with --check or --dry-run.", 3},
+		{"update --yes --yes", "update", "usage.invalid-argument", "Specify --yes only once.", 3},
+		{"recover --yes --yes", "recover", "usage.invalid-argument", "Specify --yes only once.", 3},
+		{"recover --check", "recover", "usage.invalid-argument", `Invalid argument: "--check".`, 3},
+		{"recover --to v0.4.0", "recover", "usage.invalid-argument", `Invalid argument: "--to".`, 3},
+		{"version --yes", "version", "usage.invalid-argument", `Invalid argument: "--yes".`, 3},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			stderr := tc.message + "\n"
+			if tc.command != "version" {
+				stderr = "Error: " + stderr + "Next: skelefoo help " + tc.command + "\n"
+			}
+			probeUpdate(t, "v0.3.0", "offline", tc.args, tc.exit, "", stderr)
+			encoded := fmt.Sprintf(`{"api_version":"v1","command":%q,"ok":false,"error":{"id":%q,"message":%q}}`, tc.command, tc.id, tc.message)
+			probeUpdate(t, "v0.3.0", "offline", tc.args+" --format json", tc.exit, encoded, "")
+		})
+	}
 }
 
 func probeUpdate(t *testing.T, ver, scenario, args string, code int, out, errOut string) {

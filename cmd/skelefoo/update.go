@@ -20,12 +20,13 @@ const (
 
 var updateInfo = commandInfo{
 	Name:    updateCommand,
-	Summary: "Check stable releases on GitHub or preview an update.",
-	Usage:   "update (--check | --dry-run [--to vX.Y.Z])",
+	Summary: "Check, preview or apply an update.",
+	Usage:   "update [--to vX.Y.Z] [--yes] | update --check | update --dry-run [--to vX.Y.Z]",
 	Options: []optionInfo{
 		{checkFlag, "Check only; never download or install."},
 		{dryRunFlag, "Preview applicability and planned actions; never write files."},
-		{toVersionFlag, "Preview an exact newer stable version (requires --dry-run)."},
+		{toVersionFlag, "Select an exact newer stable version for preview or application."},
+		{yesFlag, yesDescription},
 	},
 }
 
@@ -45,7 +46,7 @@ func releaseQuery() skeleupdate.Config {
 	return skeleupdate.Config{
 		Owner: owner, Repository: repository, CurrentVersion: version,
 		AssetName: func(tag string) string {
-			return fmt.Sprintf("skelefoo_%s_%s_%s.tar.gz", tag, runtime.GOOS, runtime.GOARCH)
+			return officialAssetName(tag, runtime.GOOS+"_"+runtime.GOARCH)
 		},
 	}
 }

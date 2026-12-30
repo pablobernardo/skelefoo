@@ -36,6 +36,28 @@ const (
 )
 
 func TestOfficialInstallNative(t *testing.T) {
+	root := nativeIntegrationRoot(t)
+	public, private, err := minisign.GenerateEdDSAKey(rand.Reader)
+	requireFixture(t, err)
+	source, err := filepath.Abs("../..")
+	requireFixture(t, err)
+	overlay := installIntegrationOverlay(t, root, source, public.String(), nil)
+	t.Logf("native fixture: physical APFS=%q uid=%d; synthetic public pin=%s; sandbox=%s", root, os.Geteuid(), public, offlineSandbox)
+	first := buildInstallDistribution(t, root, source, overlay, integrationTag, public, private)
+	next := buildInstallDistribution(t, root, source, overlay, integrationNext, public, private)
+
+	t.Run("rejected inputs preserve destinations", func(t *testing.T) { rejectedIntegrationInstalls(t, first, next, private) })
+	t.Run("interactive authorization and installed CLI", func(t *testing.T) { interactiveIntegrationInstall(t, first, next) })
+	t.Run("competing releases", func(t *testing.T) { competingIntegrationInstalls(t, first, next) })
+	t.Run("launcher publication failure and standalone recovery", func(t *testing.T) {
+		for _, format := range []string{"json", "human"} {
+			t.Run(format, func(t *testing.T) { interruptedIntegrationInstall(t, first, format) })
+		}
+	})
+}
+
+func nativeIntegrationRoot(t *testing.T) string {
+	t.Helper()
 	if testing.Short() || os.Geteuid() == 0 {
 		t.Skip("requires a native subprocess and an unprivileged user on APFS")
 	}
@@ -45,19 +67,7 @@ func TestOfficialInstallNative(t *testing.T) {
 	if unix.ByteSliceToString(fs.Fstypename[:]) != "apfs" || fs.Flags&unix.MNT_LOCAL == 0 || fs.Flags&(unix.MNT_IGNORE_OWNERSHIP|unix.MNT_RDONLY) != 0 {
 		t.Skip("requires writable local APFS with ownership enabled")
 	}
-	public, private, err := minisign.GenerateEdDSAKey(rand.Reader)
-	requireFixture(t, err)
-	source, err := filepath.Abs("../..")
-	requireFixture(t, err)
-	overlay := installIntegrationOverlay(t, root, source, public.String())
-	t.Logf("native fixture: physical APFS=%q uid=%d; synthetic public pin=%s; sandbox=%s", root, os.Geteuid(), public, offlineSandbox)
-	first := buildInstallDistribution(t, root, source, overlay, integrationTag, public, private)
-	next := buildInstallDistribution(t, root, source, overlay, integrationNext, public, private)
-
-	t.Run("rejected inputs preserve destinations", func(t *testing.T) { rejectedIntegrationInstalls(t, first, next, private) })
-	t.Run("interactive authorization and installed CLI", func(t *testing.T) { interactiveIntegrationInstall(t, first, next) })
-	t.Run("competing releases", func(t *testing.T) { competingIntegrationInstalls(t, first, next) })
-	t.Run("launcher failure and interruption recovery", func(t *testing.T) { interruptedIntegrationInstall(t, first) })
+	return root
 }
 
 func rejectedIntegrationInstalls(t *testing.T, first, next integrationDistribution, private minisign.PrivateKey) {
@@ -76,7 +86,6 @@ func rejectedIntegrationInstalls(t *testing.T, first, next integrationDistributi
 		{"occupied launcher", "install.blocked", occupied, 2},
 		{"historical launcher", "install.blocked", occupied, 2},
 		{"external package", "install.blocked", `Could not use local release materials: "use the external package manager for this executable".`, 2},
-		{"nothing to recover", "install.blocked", "No interrupted first installation was found. Recovery does not install a release.", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := physicalIntegrationDir(t)
@@ -124,8 +133,6 @@ func rejectedIntegrationInstalls(t *testing.T, first, next integrationDistributi
 				}
 				requireFixture(t, os.MkdirAll(filepath.Dir(cfg.Launcher), 0700))
 				requireFixture(t, os.Symlink(filepath.Join(legacy, "skelefoo"), cfg.Launcher))
-			case "nothing to recover":
-				args = append(args, "--recover")
 			}
 			if archive != nil {
 				requireFixture(t, os.WriteFile(filepath.Join(filepath.Dir(exe), first.name), archive, 0600))
@@ -182,14 +189,13 @@ func interactiveIntegrationInstall(t *testing.T, first, next integrationDistribu
 		}
 	}
 	assertIntegrationInstalled(t, home, elsewhere, first)
-	after := previewTree(t, home)
-	if before[dev] != after[dev] {
-		t.Fatal("official installation changed skelefoo-dev")
-	}
+	requireUnchangedIntegrationTree(t, dev, map[string]string{dev: before[dev]})
 	// A different trusted release must not replace the now-managed version.
 	got := runIntegrationCommand(t, integrationCommand(t, home, elsewhere, offlineSandbox, next.exe, "install", "--yes", "--format", "json"))
 	wantIntegrationJSON(t, got, 2, "install.blocked", "SkeleFoo v1.2.3 is already managed. First installation does not replace or update it.", nil)
-	requireUnchangedIntegrationTree(t, home, after)
+	requireIntegrationStatus(t, cfg, skeleupdate.Managed, first.tag)
+	requireNativeActive(t, home, elsewhere, first)
+	requireNativeVersionDirs(t, cfg, first.tag)
 }
 
 func competingIntegrationInstalls(t *testing.T, first, next integrationDistribution) {
@@ -208,7 +214,7 @@ func competingIntegrationInstalls(t *testing.T, first, next integrationDistribut
 	if loser.code == 2 {
 		message := fmt.Sprintf("SkeleFoo %s is already managed. First installation does not replace or update it.", release.tag)
 		// Inspection may see the winner's pending publication before it confirms.
-		const pending = "First installation is pending. Wait for any active installation process to finish. If it is still pending, run install --recover from a trusted release build."
+		const pending = "First installation is pending. Wait for any active installation process to finish. If it is still pending, run recover from a trusted release build."
 		if strings.Contains(loser.stdout, pending) {
 			message = pending
 		}
@@ -219,14 +225,10 @@ func competingIntegrationInstalls(t *testing.T, first, next integrationDistribut
 		wantIntegrationContenderFailure(t, loser, cfg, release.tag)
 	}
 	assertIntegrationInstalled(t, home, physicalIntegrationDir(t), release)
-	entries, err := os.ReadDir(filepath.Join(cfg.Home, "versions"))
-	requireFixture(t, err)
-	if len(entries) != 1 || entries[0].Name() != release.tag {
-		t.Fatalf("competing enrollment published extra versions: %v", entries)
-	}
+	requireNativeVersionDirs(t, cfg, release.tag)
 }
 
-func interruptedIntegrationInstall(t *testing.T, first integrationDistribution) {
+func interruptedIntegrationInstall(t *testing.T, first integrationDistribution, format string) {
 	home, elsewhere := physicalIntegrationDir(t), physicalIntegrationDir(t)
 	cfg := integrationLayout(home)
 	// Deny launcher creation after the engine publishes Home. This leaves an
@@ -234,30 +236,50 @@ func interruptedIntegrationInstall(t *testing.T, first integrationDistribution) 
 	profile := offlineSandbox + fmt.Sprintf(" (deny file-write-create (literal %q))", cfg.Launcher)
 	got := runIntegrationCommand(t, integrationCommand(t, home, filepath.Dir(first.exe), profile, "./skelefoo", "install", "--yes", "--format", "json"))
 	cause := &os.LinkError{Op: "create installation launcher", Old: filepath.Join(cfg.Home, "current", "skelefoo"), New: cfg.Launcher, Err: syscall.EPERM}
-	message := fmt.Sprintf("Installation operation failed: %q. Observed state: first installation pending. Wait for any active installation process to finish. If it is still pending, run install --recover from a trusted release build. Inspect %q and %q before retrying.", cause, cfg.Home, cfg.Launcher)
+	message := fmt.Sprintf("Installation operation failed: %q. Observed state: first installation pending. Wait for any active installation process to finish. If it is still pending, run recover from a trusted release build. Inspect %q and %q before retrying.", cause, cfg.Home, cfg.Launcher)
 	wantIntegrationJSON(t, got, 1, "install.failed", message, nil)
 	requireIntegrationStatus(t, cfg, skeleupdate.RecoveryRequired, "")
 	if _, err := os.Lstat(cfg.Launcher); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("pending launcher must be absent: %v", err)
 	}
-	pending := previewTree(t, home)
 	bootstrap := filepath.Join(elsewhere, "skelefoo")
 	copyIntegrationFile(t, first.exe, bootstrap, 0755)
-	for _, step := range []struct {
-		args        []string
-		id, message string
-	}{
-		{[]string{"--yes"}, "install.blocked", "First installation is pending. Wait for any active installation process to finish. If it is still pending, run install --recover from a trusted release build."},
-		{[]string{"--recover"}, "install.authorization-required", "Installation requires --yes without an interactive terminal or with JSON output."},
-	} {
-		args := append([]string{"install", "--format", "json"}, step.args...)
-		got := runIntegrationCommand(t, integrationCommand(t, home, elsewhere, offlineSandbox, "./skelefoo", args...))
-		wantIntegrationJSON(t, got, 2, step.id, step.message, nil)
-		requireUnchangedIntegrationTree(t, home, pending)
+	run := func(home string, args ...string) integrationOutput {
+		return runIntegrationCommand(t, integrationCommand(t, home, elsewhere, offlineSandbox, bootstrap, append(args, "--format", "json")...))
 	}
-	got = runIntegrationCommand(t, integrationCommand(t, home, elsewhere, offlineSandbox, "./skelefoo", "install", "--recover", "--yes", "--format", "json"))
-	wantIntegrationJSON(t, got, 0, "", "", integrationResult("recovered", integrationTag, cfg))
+	absent := physicalIntegrationDir(t)
+	empty := previewTree(t, absent)
+	wantNativeMutationJSON(t, run(absent, "recover", "--yes"), "recover", 2, "recover.blocked", "No managed installation or pending transition was found. Recovery does not install a release.", nil)
+	requireUnchangedIntegrationTree(t, absent, empty)
+	pending := previewTree(t, home)
+	wantIntegrationJSON(t, run(home, "install", "--yes"), 2, "install.blocked", "First installation is pending. Wait for any active installation process to finish. If it is still pending, run recover from a trusted release build.", nil)
+	wantNativeMutationJSON(t, run(home, "install", "--recover", "--yes"), "install", 3, "usage.invalid-argument", `Invalid argument: "--recover".`, nil)
+	wantNativeMutationJSON(t, run(home, "recover"), "recover", 2, "recover.authorization-required", "Recovery requires --yes without an interactive terminal or with JSON output.", nil)
+	requireUnchangedIntegrationTree(t, home, pending)
+	requireIntegrationStatus(t, cfg, skeleupdate.RecoveryRequired, "")
+	requireNativeVersionDirs(t, cfg, first.tag)
+	if _, err := os.Lstat(cfg.Launcher); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unauthorized recovery changed launcher: %v", err)
+	}
+	wantHuman := fmt.Sprintf("Recovered SkeleFoo %s.\nLauncher: %q\nManaged home: %q\n", first.tag, cfg.Launcher, cfg.Home)
+	recoverHuman := func(t *testing.T) integrationOutput {
+		return runIntegrationCommand(t, integrationCommand(t, home, elsewhere, offlineSandbox, bootstrap, "recover", "--yes"))
+	}
+	if format == "json" {
+		wantNativeMutationJSON(t, run(home, "recover", "--yes"), "recover", 0, "", "", integrationResult("recovered", integrationTag, cfg))
+	} else {
+		t.Run("pending recovery", func(t *testing.T) { recoverHuman(t).want(t, 0, wantHuman, "") })
+	}
 	assertIntegrationInstalled(t, home, elsewhere, first)
+	if format == "human" {
+		t.Run("verified no-op", func(t *testing.T) {
+			before := previewTree(t, home)
+			got := recoverHuman(t)
+			requireUnchangedIntegrationTree(t, home, before)
+			requireIntegrationStatus(t, cfg, skeleupdate.Managed, first.tag)
+			got.want(t, 0, wantHuman, "")
+		})
+	}
 }
 
 func integrationLayout(home string) skeleupdate.InspectConfig {
@@ -278,7 +300,7 @@ func copyIntegrationFile(t *testing.T, src, dst string, mode os.FileMode) {
 	requireFixture(t, os.WriteFile(dst, data, mode))
 }
 
-func installIntegrationOverlay(t *testing.T, root, source, public string) string {
+func installIntegrationOverlay(t *testing.T, root, source, public string, extra map[string]string) string {
 	t.Helper()
 	original := filepath.Join(source, "cmd", "skelefoo", "install.go")
 	data, err := os.ReadFile(original)
@@ -290,7 +312,11 @@ func installIntegrationOverlay(t *testing.T, root, source, public string) string
 	replacement := filepath.Join(root, "install.go")
 	requireFixture(t, os.WriteFile(replacement, bytes.ReplaceAll(data, []byte(emptyPin), []byte(fmt.Sprintf("const officialInstallPublicKey = %q", public))), 0600))
 	overlay := filepath.Join(root, "overlay.json")
-	mapping, err := json.Marshal(map[string]any{"Replace": map[string]string{original: replacement}})
+	replacements := map[string]string{original: replacement}
+	for path, fixture := range extra {
+		replacements[path] = fixture
+	}
+	mapping, err := json.Marshal(map[string]any{"Replace": replacements})
 	requireFixture(t, err)
 	requireFixture(t, os.WriteFile(overlay, mapping, 0600))
 	t.Logf("install.go candidate SHA256=%x; overlay replaces only empty public pin", sha256.Sum256(data))
@@ -417,7 +443,10 @@ type integrationOutput struct {
 func startIntegrationCommand(t *testing.T, cmd *exec.Cmd) func() integrationOutput {
 	t.Helper()
 	var out, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &stderr
+	if cmd.Stdout == nil {
+		cmd.Stdout = &out
+	}
+	cmd.Stderr = &stderr
 	requireFixture(t, cmd.Start())
 	return syncIntegrationWait(t, cmd, func() string { return out.String() }, func() string { return stderr.String() })
 }
@@ -481,6 +510,9 @@ func runIntegrationPTY(t *testing.T, cmd *exec.Cmd, prompt, input string, before
 		var chunk [1024]byte
 		for {
 			n, err := unix.Poll(fds, 0)
+			if errors.Is(err, syscall.EINTR) {
+				continue
+			}
 			requireFixture(t, err)
 			if n == 0 || fds[0].Revents&unix.POLLIN == 0 {
 				return stderr.String()
@@ -503,7 +535,7 @@ func runIntegrationPTY(t *testing.T, cmd *exec.Cmd, prompt, input string, before
 		}
 		stderr.WriteString(observed)
 	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for interactive installation prompt")
+		t.Fatal("timed out waiting for interactive prompt")
 	}
 	beforeAnswer()
 	_, err = io.WriteString(master, input)
@@ -529,12 +561,17 @@ func integrationResult(status, tag string, cfg skeleupdate.InspectConfig) any {
 
 func wantIntegrationJSON(t *testing.T, got integrationOutput, code int, id, message string, result any) {
 	t.Helper()
-	var problem *diagnostic
+	wantNativeMutationJSON(t, got, "install", code, id, message, result)
+}
+
+func wantNativeMutationJSON(t *testing.T, got integrationOutput, command string, code int, id, message string, result any) {
+	t.Helper()
+	want := envelope{APIVersion: "v1", Command: command, OK: code == 0, Result: result}
 	if id != "" {
-		problem = &diagnostic{id, message}
+		want.Error = &diagnostic{id, message}
 	}
 	var out strings.Builder
-	requireFixture(t, json.NewEncoder(&out).Encode(envelope{APIVersion: "v1", Command: "install", OK: code == 0, Result: result, Error: problem}))
+	requireFixture(t, json.NewEncoder(&out).Encode(want))
 	got.want(t, code, out.String(), "")
 }
 
@@ -544,7 +581,7 @@ func wantIntegrationContenderFailure(t *testing.T, got integrationOutput, cfg sk
 		fmt.Sprintf("skeleupdate: lock installation directory %q: %v", filepath.Dir(cfg.Home), syscall.EWOULDBLOCK),
 		fmt.Sprintf("skeleupdate: local enrollment requires an absent home: %v", os.ErrExist),
 	}
-	states := []string{"absent", "first installation pending. Wait for any active installation process to finish. If it is still pending, run install --recover from a trusted release build", "managed (confirmed " + winner + ")"}
+	states := []string{"absent", "first installation pending. Wait for any active installation process to finish. If it is still pending, run recover from a trusted release build", "managed (confirmed " + winner + ")"}
 	var result envelope
 	requireFixture(t, json.Unmarshal([]byte(got.stdout), &result))
 	for _, cause := range causes {
@@ -568,9 +605,14 @@ func requireUnchangedIntegrationTree(t *testing.T, root string, before map[strin
 
 func requireIntegrationStatus(t *testing.T, cfg skeleupdate.InspectConfig, status skeleupdate.InstallationStatus, tag string) {
 	t.Helper()
+	requireNativeInstallation(t, cfg, status, tag, "")
+}
+
+func requireNativeInstallation(t *testing.T, cfg skeleupdate.InspectConfig, status skeleupdate.InstallationStatus, active, previous string) {
+	t.Helper()
 	got, err := skeleupdate.InspectInstallation(cfg)
-	if err != nil || got.Status != status || got.ActiveTag != tag || got.PreviousTag != "" {
-		t.Fatalf("inspection = %+v, %v; want status %v, active %q and no previous version", got, err, status, tag)
+	if err != nil || got.Status != status || got.ActiveTag != active || got.PreviousTag != previous {
+		t.Fatalf("inspection = %+v, %v; want status %v, active %q, previous %q", got, err, status, active, previous)
 	}
 	t.Logf("public inspection: %+v", got)
 }
@@ -579,7 +621,34 @@ func assertIntegrationInstalled(t *testing.T, home, elsewhere string, release in
 	t.Helper()
 	cfg := integrationLayout(home)
 	requireIntegrationStatus(t, cfg, skeleupdate.Managed, release.tag)
-	versionDir := filepath.Join(cfg.Home, "versions", release.tag)
+	requireNativeActive(t, home, elsewhere, release)
+	profile := offlineSandbox + fmt.Sprintf(" (deny file-read* (subpath %q) (subpath %q))", filepath.Dir(release.exe), release.source)
+	run := func(args ...string) integrationOutput {
+		return runIntegrationCommand(t, integrationCommand(t, home, elsewhere, profile, cfg.Launcher, args...))
+	}
+	for _, check := range []struct {
+		args          []string
+		command, part string
+	}{
+		{[]string{"guides", "list"}, "guides.list", `"knowledge_version":"0.3.0"`},
+		{[]string{"audit", "."}, "audit", `"result":`},
+		{[]string{"init", "./demo", "--profile", "go-cli", "--name", "Example", "--id", "example", "--module", "example.com/example", "--dry-run"}, "init", `"result":`},
+	} {
+		got := run(append(check.args, "--format", "json")...)
+		var parsed envelope
+		requireFixture(t, json.Unmarshal([]byte(got.stdout), &parsed))
+		if got.code != 0 || got.stderr != "" || !parsed.OK || parsed.APIVersion != "v1" || parsed.Command != check.command || !strings.Contains(got.stdout, check.part) {
+			t.Fatalf("installed command %q did not operate offline: %+v", check.command, got)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(elsewhere, "demo")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("init dry-run changed its destination: %v", err)
+	}
+}
+
+func requireNativeActive(t *testing.T, home, elsewhere string, release integrationDistribution) {
+	t.Helper()
+	cfg := integrationLayout(home)
 	for path, target := range map[string]string{
 		cfg.Launcher:                       filepath.Join(cfg.Home, "current", "skelefoo"),
 		filepath.Join(cfg.Home, "current"): filepath.Join("versions", release.tag),
@@ -590,6 +659,15 @@ func assertIntegrationInstalled(t *testing.T, home, elsewhere string, release in
 		}
 		t.Logf("link: %s -> %s", path, link)
 	}
+	requireNativePayload(t, cfg, release)
+	// The launcher must run without access to the build or the distribution.
+	profile := offlineSandbox + fmt.Sprintf(" (deny file-read* (subpath %q) (subpath %q))", filepath.Dir(release.exe), release.source)
+	runIntegrationCommand(t, integrationCommand(t, home, elsewhere, profile, cfg.Launcher, "version")).want(t, 0, release.tag+"\n", "")
+}
+
+func requireNativePayload(t *testing.T, cfg skeleupdate.InspectConfig, release integrationDistribution) {
+	t.Helper()
+	versionDir := filepath.Join(cfg.Home, "versions", release.tag)
 	for _, name := range []string{"skelefoo", "LICENSE", "LICENSE-TEMPLATES", "THIRD_PARTY_NOTICES"} {
 		path := filepath.Join(versionDir, name)
 		info, err := os.Lstat(path)
@@ -609,30 +687,5 @@ func assertIntegrationInstalled(t *testing.T, home, elsewhere string, release in
 			t.Fatalf("%s differs from verified release", path)
 		}
 		t.Logf("installed %s: mode=%04o uid=%d bytes=%d sha256=%x", path, mode, os.Geteuid(), len(got), sha256.Sum256(got))
-	}
-	// Prohibit access to the distribution and checkout to demonstrate that
-	// installed commands have no runtime dependency on either path.
-	profile := offlineSandbox + fmt.Sprintf(" (deny file-read* (subpath %q) (subpath %q))", filepath.Dir(release.exe), release.source)
-	run := func(args ...string) integrationOutput {
-		return runIntegrationCommand(t, integrationCommand(t, home, elsewhere, profile, cfg.Launcher, args...))
-	}
-	run("version").want(t, 0, release.tag+"\n", "")
-	for _, check := range []struct {
-		args          []string
-		command, part string
-	}{
-		{[]string{"guides", "list"}, "guides.list", `"knowledge_version":"0.3.0"`},
-		{[]string{"audit", "."}, "audit", `"result":`},
-		{[]string{"init", "./demo", "--profile", "go-cli", "--name", "Example", "--id", "example", "--module", "example.com/example", "--dry-run"}, "init", `"result":`},
-	} {
-		got := run(append(check.args, "--format", "json")...)
-		var parsed envelope
-		requireFixture(t, json.Unmarshal([]byte(got.stdout), &parsed))
-		if got.code != 0 || got.stderr != "" || !parsed.OK || parsed.APIVersion != "v1" || parsed.Command != check.command || !strings.Contains(got.stdout, check.part) {
-			t.Fatalf("installed command %q did not operate offline: %+v", check.command, got)
-		}
-	}
-	if _, err := os.Lstat(filepath.Join(elsewhere, "demo")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("init dry-run changed its destination: %v", err)
 	}
 }

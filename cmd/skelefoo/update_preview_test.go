@@ -252,7 +252,7 @@ func TestUpdatePreviewDiagnostics(t *testing.T) {
 		{"update --dry-run --to v0.4.0-rc.1", "offline", "usage.invalid-argument", "Invalid --to version: \"v0.4.0-rc.1\". Expected vX.Y.Z.", 3},
 		{"update --dry-run --to v0.4.0 --to v0.5.0", "offline", "usage.invalid-argument", "Specify --to only once.", 3},
 		{"update --check --to v0.4.0", "offline", "usage.invalid-argument", "--to requires update --dry-run.", 3},
-		{"update --to v0.4.0", "offline", "usage.invalid-argument", "--to requires update --dry-run.", 3},
+		{"update --to v0.4.0 --check", "offline", "usage.invalid-argument", "--to requires update --dry-run.", 3},
 		{"update --dry-run --to v0.2.0", "offline", "update.check-failed", "--to must name a version newer than the running version.", 1},
 		{"update --dry-run --to v0.3.0", "offline", "update.check-failed", "--to must name a version newer than the running version.", 1},
 		{"update --dry-run --to v0.4.0", "find-timeout", "update.check-failed", "GitHub release check timed out.", 1},

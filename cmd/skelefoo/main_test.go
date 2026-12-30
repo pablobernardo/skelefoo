@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,12 +37,12 @@ Read engineering guides
   guides list     List guides and editorial status.
   guides show     Read one guide as Markdown.
 
-Check for updates
+Manage SkeleFoo
+  install         Enroll an authenticated release from local materials.
+  update          Check, preview or apply an update.
+  recover         Reconcile a pending SkeleFoo transition offline.
   update --check  Query stable releases on GitHub.
   update --dry-run  Preview a possible update without changes.
-
-Install SkeleFoo
-  install         Enroll an authenticated release from local materials.
 
 Reference
   help            Show available commands and usage.
@@ -55,6 +56,7 @@ Learn more
   skelefoo help guides
   skelefoo help update
   skelefoo help install
+  skelefoo help recover
   skelefoo help --format json
 ` + docsHelp
 
@@ -133,7 +135,7 @@ Target is the installation root. No files written.
 ` + skillMore
 
 const officialInstallHelp = `SkeleFoo dev  /  install
-  ./skelefoo install [--recover] [--yes] [--format human|json]
+  ./skelefoo install [--yes] [--format human|json]
 Enroll an authenticated release from local materials.
 
 Verify the bootstrap before running it. Keep the original archive,
@@ -142,7 +144,18 @@ Installs to ~/.local/bin/skelefoo and ~/.skele/foo/ without a download.
 Requires a trusted macOS ARM64 release build with cgo.
 
 Options
-  --recover       Reconcile an interrupted first installation only.
+  --yes           Authorize this operation; required for JSON or without a terminal.
+  --help          Show help without writing.
+  --format        human (default) or json. Specify once.
+` + moreHelp
+
+const recoverHelp = `SkeleFoo dev  /  recover
+  skelefoo recover [--yes] [--format human|json]
+Reconcile a pending SkeleFoo transition offline.
+Authorizes the pending transition found under lock, if any.
+Use a trusted release executable by path if the launcher is unavailable.
+
+Options
   --yes           Authorize this operation; required for JSON or without a terminal.
   --help          Show help without writing.
   --format        human (default) or json. Specify once.
@@ -160,23 +173,24 @@ const jsonHelp = `{
       ]},
       {"name":"guides list","summary":"List guides and editorial status.","usage":"guides list"},
       {"name":"guides show","summary":"Read one guide as Markdown.","usage":"guides show <guide>"},
-      {"name":"update","summary":"Check stable releases on GitHub or preview an update.","usage":"update (--check | --dry-run [--to vX.Y.Z])","options":[{"name":"--check","description":"Check only; never download or install."},{"name":"--dry-run","description":"Preview applicability and planned actions; never write files."},{"name":"--to","description":"Preview an exact newer stable version (requires --dry-run)."}]},
+      {"name":"update","summary":"Check, preview or apply an update.","usage":"update [--to vX.Y.Z] [--yes] | update --check | update --dry-run [--to vX.Y.Z]","options":[{"name":"--check","description":"Check only; never download or install."},{"name":"--dry-run","description":"Preview applicability and planned actions; never write files."},{"name":"--to","description":"Select an exact newer stable version for preview or application."},{"name":"--yes","description":"Authorize this operation; required for JSON or without a terminal."}]},
       {"name":"init","summary":"Generate a standalone Go CLI project at a new path under a local parent under exclusive control (macOS ARM64 only).","usage":"init <destination> --profile go-cli --name <name> --id <id> --module <path> [--dry-run]","options":[
         {"name":"--profile","description":"Project profile; go-cli is required."}, {"name":"--name","description":"Project display name; required."},
         {"name":"--id","description":"Product ID; required."}, {"name":"--module","description":"Go module path; required."},
         {"name":"--dry-run","description":"Preview without writing files."}
       ]},
       {"name":"audit","summary":"Inventory a local project without writing files.","usage":"audit <directory>"},
-      {"name":"install","summary":"Enroll an authenticated release from local materials.","usage":"install [--recover] [--yes]","options":[{"name":"--recover","description":"Reconcile an interrupted first installation only."},{"name":"--yes","description":"Authorize this operation; required for JSON or without a terminal."}]}
+      {"name":"install","summary":"Enroll an authenticated release from local materials.","usage":"install [--yes]","options":[{"name":"--yes","description":"Authorize this operation; required for JSON or without a terminal."}]},
+      {"name":"recover","summary":"Reconcile a pending SkeleFoo transition offline.","usage":"recover [--yes]","options":[{"name":"--yes","description":"Authorize this operation; required for JSON or without a terminal."}]}
     ],
     "options":[
       {"name":"--help","description":"Show this help."},
       {"name":"--format","description":"Select human (default) or json output; specify once."}
     ],
     "formats":["human","json"],
-    "constraints":"No existing project required. Only an explicit update mode on a versioned build can contact GitHub. Only init without --dry-run can write project files. Install requires separate authorization and does not use the network. --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.",
+    "constraints":"No existing project required. Only an explicit update mode on a versioned build can contact GitHub. Only init without --dry-run can write project files. Install, update (without --check or --dry-run), and recover require separate authorization. Install and recover are offline. --help never writes. Structural inspection is not a safety guarantee or a complete compatibility check.",
     "exit_codes":{"0":"success","1":"output write failure, local operation failure or update check failure","2":"operation has conflicts","3":"usage error (unknown command, invalid argument or invalid format)"},
-    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed","init.generation-failed","init.partial","update.check-failed","audit.inspect-failed","install.authorization-required","install.unsupported","install.trust-unconfigured","install.blocked","install.failed"]
+    "error_ids":["usage.unknown-command","usage.invalid-argument","usage.invalid-format","skills.inspect-failed","skills.preview-failed","init.preview-failed","init.generation-failed","init.partial","update.check-failed","audit.inspect-failed","install.authorization-required","install.unsupported","install.trust-unconfigured","install.blocked","install.failed","update.authorization-required","update.unsupported","update.trust-unconfigured","update.blocked","update.failed","update.active-changed","recover.authorization-required","recover.unsupported","recover.trust-unconfigured","recover.blocked","recover.failed"]
   }
 }`
 
@@ -220,9 +234,13 @@ func TestInjectedVersion(t *testing.T) {
 		}
 	}
 
-	for _, flags := range [][]string{{"--yes"}, {"--recover", "--yes"}} {
+	for _, tc := range []struct{ command, label, purpose string }{
+		{"install", "Official installation", "official installation"},
+		{"update", "Update", "update"},
+		{"recover", "Recovery", "recover"},
+	} {
 		home := t.TempDir()
-		args := append([]string{"install", "--format", "json"}, flags...)
+		args := []string{tc.command, "--format", "json", "--yes"}
 		cmd := exec.Command(binary, args...)
 		cmd.Dir = dir
 		cmd.Env = []string{"HOME=" + home}
@@ -230,10 +248,11 @@ func TestInjectedVersion(t *testing.T) {
 		if exit != 2 || stderr != "" {
 			t.Errorf("%v: exit=%d, stderr=%q; want exit 2 and no stderr", args, exit, stderr)
 		}
-		want := `{"api_version":"v1","command":"install","ok":false,"error":{"id":"install.unsupported","message":"Official installation requires macOS ARM64 with cgo and a non-elevated user."}}` + "\n"
+		id, message := tc.command+".unsupported", tc.label+" requires macOS ARM64 with cgo and a non-elevated user."
 		if supportsActivation && os.Geteuid() > 0 && os.Geteuid() == os.Getuid() && os.Getegid() == os.Getgid() {
-			want = `{"api_version":"v1","command":"install","ok":false,"error":{"id":"install.trust-unconfigured","message":"This build has no valid pinned public identity for official installation."}}` + "\n"
+			id, message = tc.command+".trust-unconfigured", "This build has no valid pinned public identity for "+tc.purpose+"."
 		}
+		want := fmt.Sprintf(`{"api_version":"v1","command":%q,"ok":false,"error":{"id":%q,"message":%q}}`+"\n", tc.command, id, message)
 		if stdout != want {
 			t.Errorf("%v: stdout=%q; want %q", args, stdout, want)
 		}
@@ -285,14 +304,14 @@ func TestStandaloneCLI(t *testing.T) {
 		},
 		{name: "help init", args: []string{"help", "init"}, stdout: initHelp},
 		{name: "official install topic", args: []string{"help", "install"}, stdout: officialInstallHelp},
-		{name: "official install help never operates", args: []string{"install", "--recover", "--yes", "--help"}, stdout: officialInstallHelp},
+		{name: "official install help never operates", args: []string{"install", "--yes", "--help"}, stdout: officialInstallHelp},
+		{name: "recovery topic", args: []string{"help", "recover"}, stdout: recoverHelp},
+		{name: "recovery help never operates", args: []string{"recover", "--yes", "--help"}, stdout: recoverHelp},
+		{name: "recovery JSON discovery", args: []string{"recover", "--help", "--format", "json"}, stdout: jsonHelp, jsonOutput: true},
 		{name: "official install JSON discovery", args: []string{"install", "--help", "--format", "json"}, stdout: jsonHelp, jsonOutput: true},
 		{name: "official install no terminal", args: []string{"install"}, exit: 2, stderr: "Error: Installation requires --yes without an interactive terminal or with JSON output.\nNext: skelefoo help install\n"},
-		{name: "official recovery JSON needs authorization", args: []string{"install", "--recover", "--format", "json"}, exit: 2, jsonOutput: true,
-			stdout: `{"api_version":"v1","command":"install","ok":false,"error":{"id":"install.authorization-required","message":"Installation requires --yes without an interactive terminal or with JSON output."}}`},
 		{name: "official install rejects dev with authorization", args: []string{"install", "--yes", "--format", "json"}, exit: 2, jsonOutput: true,
 			stdout: `{"api_version":"v1","command":"install","ok":false,"error":{"id":"install.unsupported","message":"Official installation requires an exact stable release build (vX.Y.Z)."}}`},
-		{name: "official install duplicate recovery", args: []string{"install", "--recover", "--recover"}, exit: 3, stderr: "Error: Specify --recover only once.\nNext: skelefoo help install\n"},
 		{name: "official install duplicate authorization with help", args: []string{"install", "--yes", "--yes", "--help", "--format", "json"}, exit: 3, jsonOutput: true,
 			stdout: `{"api_version":"v1","command":"install","ok":false,"error":{"id":"usage.invalid-argument","message":"Specify --yes only once."}}`},
 		{name: "no material path override", args: []string{"install", "./elsewhere"}, exit: 3, stderr: "Error: Invalid argument: \"./elsewhere\".\nNext: skelefoo help install\n"},

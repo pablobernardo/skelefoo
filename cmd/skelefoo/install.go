@@ -14,19 +14,18 @@ import (
 	"syscall"
 
 	"github.com/pablobernardo/skeleupdate"
-	"golang.org/x/mod/semver"
 )
 
 // A production release must pin the independently established public identity
 // in source. Neither the distribution nor a runtime option can supply it.
 const officialInstallPublicKey = ""
 
-const pendingFirstInstallAdvice = "Wait for any active installation process to finish. If it is still pending, run install --recover from a trusted release build"
+const pendingFirstInstallAdvice = "Wait for any active installation process to finish. If it is still pending, run recover from a trusted release build"
 
 const (
 	officialInstallCommand       = "install"
-	recoverFlag                  = "--recover"
 	yesFlag                      = "--yes"
+	yesDescription               = "Authorize this operation; required for JSON or without a terminal."
 	installAuthorizationRequired = "install.authorization-required"
 	installUnsupported           = "install.unsupported"
 	installTrustUnconfigured     = "install.trust-unconfigured"
@@ -35,86 +34,74 @@ const (
 )
 
 var officialInstallInfo = commandInfo{
-	Name: officialInstallCommand, Usage: "install [--recover] [--yes]",
+	Name: officialInstallCommand, Usage: "install [--yes]",
 	Summary: "Enroll an authenticated release from local materials.",
-	Options: []optionInfo{
-		{recoverFlag, "Reconcile an interrupted first installation only."},
-		{yesFlag, "Authorize this operation; required for JSON or without a terminal."},
-	},
+	Options: []optionInfo{{yesFlag, yesDescription}},
 }
 
-type installOptions struct{ recover, yes bool }
-
 type installResult struct {
-	Status    string `json:"status"`
-	Version   string `json:"version"`
-	Home      string `json:"home"`
-	Launcher  string `json:"launcher"`
-	attempted bool
+	Status          string `json:"status"`
+	Version         string `json:"version"`
+	Home            string `json:"home"`
+	Launcher        string `json:"launcher"`
+	PreviousVersion string `json:"previous_version,omitempty"`
+	attempted       bool
+	observed        string
+	engineCompleted bool
 }
 
 func (r installResult) text() string {
-	action := "Installed"
-	if r.Status == "recovered" {
-		action = "Recovered"
+	action := map[string]string{
+		"installed": "Installed", "updated": "Updated to",
+		"reactivated": "Reactivated", "recovered": "Recovered",
+	}[r.Status]
+	text := fmt.Sprintf("%s SkeleFoo %s.\nLauncher: %q\nManaged home: %q\n", action, r.Version, r.Launcher, r.Home)
+	if r.PreviousVersion != "" {
+		text += "Previous version: " + r.PreviousVersion + "\n"
 	}
-	return fmt.Sprintf("%s SkeleFoo %s.\nLauncher: %q\nManaged home: %q\n", action, r.Version, r.Launcher, r.Home)
+	return text
 }
 
 func officialAssetName(tag, platform string) string {
 	return "skelefoo_" + tag + "_" + platform + ".tar.gz"
 }
 
-func runOfficialInstall(opts installOptions, jsonMode bool) (installResult, *diagnostic, int) {
-	if !opts.yes && (jsonMode || !installTerminal()) {
+func runOfficialInstall(yes, jsonMode bool) (installResult, *diagnostic, int) {
+	if needsAuthorization(yes, jsonMode) {
 		return installResult{}, &diagnostic{installAuthorizationRequired, "Installation requires --yes without an interactive terminal or with JSON output."}, conflictExit
 	}
-	if len(version) > 255 || semver.Canonical(version) != version || version == "" || semver.Prerelease(version) != "" {
+	if !validRequestedVersion(version) {
 		return installResult{}, &diagnostic{installUnsupported, "Official installation requires an exact stable release build (vX.Y.Z)."}, conflictExit
 	}
-	if !supportsActivation || os.Geteuid() <= 0 || os.Geteuid() != os.Getuid() || os.Getegid() != os.Getgid() {
+	if !supportedInstallUser() {
 		return installResult{}, &diagnostic{installUnsupported, "Official installation requires macOS ARM64 with cgo and a non-elevated user."}, conflictExit
 	}
 	if !configuredInstallPin(officialInstallPublicKey) {
 		return installResult{}, &diagnostic{installTrustUnconfigured, "This build has no valid pinned public identity for official installation."}, conflictExit
 	}
 
-	home, err := os.UserHomeDir()
-	if err != nil || !filepath.IsAbs(home) || filepath.Clean(home) != home || home == "/" {
-		return installResult{}, &diagnostic{installBlocked, "HOME must be a clean absolute path to a private, physical directory."}, conflictExit
-	}
-	cfg := skeleupdate.InstallConfig{
-		InspectConfig: skeleupdate.InspectConfig{
-			Product: repository, Executable: "skelefoo",
-			Home: filepath.Join(home, ".skele", "foo"), Launcher: filepath.Join(home, ".local", "bin", "skelefoo"),
-		},
-		Owner: owner, Repository: repository, PublicKey: officialInstallPublicKey,
-		AssetName: officialAssetName, Notices: []string{"LICENSE", "LICENSE-TEMPLATES", "THIRD_PARTY_NOTICES"},
+	home, cfg, problem := officialInstallConfig(installBlocked)
+	if problem != nil {
+		return installResult{}, problem, conflictExit
 	}
 	info, err := inspectOfficialInstall(home, cfg.InspectConfig)
 	if err != nil {
 		return installResult{}, &diagnostic{installBlocked, fmt.Sprintf("Could not inspect safe installation paths under %q: %q.", home, err)}, conflictExit
 	}
-	if message := installLayoutBlocker(info, opts.recover); message != "" {
+	if message := installLayoutBlocker(info); message != "" {
 		return installResult{}, &diagnostic{installBlocked, message}, conflictExit
 	}
 
+	exe, err := os.Executable()
 	var directory string
-	if !opts.recover {
-		exe, err := os.Executable()
-		if err == nil {
-			directory, err = installMaterials(exe, version)
-		}
-		if err != nil {
-			return installResult{}, &diagnostic{installBlocked, fmt.Sprintf("Could not use local release materials: %q.", err)}, conflictExit
-		}
+	if err == nil {
+		directory, err = installMaterials(exe, version)
 	}
-	if !opts.yes {
-		action := "Install SkeleFoo " + version
-		if opts.recover {
-			action = "Recover the interrupted first installation"
-		}
-		approved, err := confirmInstall(os.Stdin, os.Stderr, action, cfg.InspectConfig)
+	if err != nil {
+		return installResult{}, &diagnostic{installBlocked, fmt.Sprintf("Could not use local release materials: %q.", err)}, conflictExit
+	}
+	if !yes {
+		approved, err := confirmInstall(os.Stdin, os.Stderr, "Install SkeleFoo "+version, cfg.InspectConfig)
 		if err != nil {
 			return installResult{}, &diagnostic{installFailed, fmt.Sprintf("Could not obtain terminal confirmation: %q.", err)}, failureExit
 		}
@@ -126,46 +113,69 @@ func runOfficialInstall(opts installOptions, jsonMode bool) (installResult, *dia
 		if err != nil {
 			return installResult{}, &diagnostic{installBlocked, fmt.Sprintf("Could not recheck installation paths: %q.", err)}, conflictExit
 		}
-		if message := installLayoutBlocker(info, opts.recover); message != "" {
+		if message := installLayoutBlocker(info); message != "" {
 			return installResult{}, &diagnostic{installBlocked, message}, conflictExit
 		}
 	}
 
 	// The engine is the only writer of Home, its record and the launcher.
-	// Recovery uses the parents established by the original enrollment.
 	signal.Ignore(syscall.SIGPIPE)
 	result := installResult{Home: cfg.Home, Launcher: cfg.Launcher, Status: "installed", attempted: true}
-	if opts.recover {
-		result.Status = "recovered"
-		err = skeleupdate.Recover(context.Background(), cfg)
-	} else if err = prepareInstallParents(home, true); err == nil {
+	if err = prepareInstallParents(home, true); err == nil {
 		err = skeleupdate.EnrollLocal(context.Background(), cfg, version, directory)
 	}
 	info, inspectErr := inspectOfficialInstall(home, cfg.InspectConfig)
-	if err == nil && inspectErr == nil && info.Status == skeleupdate.Managed && (opts.recover || info.ActiveTag == version) {
+	if err == nil && inspectErr == nil && info.Status == skeleupdate.Managed && info.ActiveTag == version {
 		result.Version = info.ActiveTag
 		return result, nil, 0
 	}
 	if err == nil {
 		err = errors.New("the expected confirmed installation could not be observed")
 	}
-	observed := "unknown"
-	if inspectErr == nil {
+	observed := observedInstallation(info, inspectErr)
+	return result, &diagnostic{installFailed, fmt.Sprintf("Installation operation failed: %q. Observed state: %s. Inspect %q and %q before retrying.", err, observed, cfg.Home, cfg.Launcher)}, failureExit
+}
+
+func needsAuthorization(yes, jsonMode bool) bool {
+	return !yes && (jsonMode || !installTerminal())
+}
+
+func supportedInstallUser() bool {
+	return supportsActivation && os.Geteuid() > 0 && os.Geteuid() == os.Getuid() && os.Getegid() == os.Getgid()
+}
+
+func officialInstallConfig(blockedID string) (string, skeleupdate.InstallConfig, *diagnostic) {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) || filepath.Clean(home) != home || home == "/" {
+		return "", skeleupdate.InstallConfig{}, &diagnostic{blockedID, "HOME must be a clean absolute path to a private, physical directory."}
+	}
+	return home, skeleupdate.InstallConfig{
+		InspectConfig: skeleupdate.InspectConfig{
+			Product: repository, Executable: repository,
+			Home: filepath.Join(home, ".skele", "foo"), Launcher: filepath.Join(home, ".local", "bin", repository),
+		},
+		Owner: owner, Repository: repository, PublicKey: officialInstallPublicKey,
+		AssetName: officialAssetName, Notices: []string{"LICENSE", "LICENSE-TEMPLATES", "THIRD_PARTY_NOTICES"},
+	}, nil
+}
+
+func observedInstallation(info skeleupdate.InstallationInfo, err error) string {
+	if err == nil {
 		switch info.Status {
 		case skeleupdate.Absent:
-			observed = "absent"
+			return "absent"
 		case skeleupdate.Managed:
-			observed = "managed (confirmed " + info.ActiveTag + ")"
+			return "managed (confirmed " + info.ActiveTag + ")"
 		case skeleupdate.Inconsistent:
-			observed = "occupied or inconsistent"
+			return "occupied or inconsistent"
 		case skeleupdate.RecoveryRequired:
-			observed = "recovery required"
 			if info.ActiveTag == "" {
-				observed = "first installation pending. " + pendingFirstInstallAdvice
+				return "first installation pending. " + pendingFirstInstallAdvice
 			}
+			return "recovery required"
 		}
 	}
-	return result, &diagnostic{installFailed, fmt.Sprintf("Installation operation failed: %q. Observed state: %s. Inspect %q and %q before retrying.", err, observed, cfg.Home, cfg.Launcher)}, failureExit
+	return "unknown"
 }
 
 // Check the compile-time configuration before creating parents. SkeleUpdate
@@ -182,22 +192,17 @@ func inspectOfficialInstall(home string, cfg skeleupdate.InspectConfig) (skeleup
 	return skeleupdate.InspectInstallation(cfg)
 }
 
-func installLayoutBlocker(info skeleupdate.InstallationInfo, recover bool) string {
-	switch {
-	case info.Status == skeleupdate.RecoveryRequired && info.ActiveTag == "":
-		if recover {
-			return ""
+func installLayoutBlocker(info skeleupdate.InstallationInfo) string {
+	switch info.Status {
+	case skeleupdate.RecoveryRequired:
+		if info.ActiveTag == "" {
+			return "First installation is pending. " + pendingFirstInstallAdvice + "."
 		}
-		return "First installation is pending. " + pendingFirstInstallAdvice + "."
-	case info.Status == skeleupdate.RecoveryRequired:
-		return "A non-enrollment transition is pending. This command can recover first installation only."
-	case info.Status == skeleupdate.Managed:
+		return "A transition is pending. Run recover from a trusted release build after any active installation process finishes."
+	case skeleupdate.Managed:
 		return fmt.Sprintf("SkeleFoo %s is already managed. First installation does not replace or update it.", info.ActiveTag)
-	case info.Status == skeleupdate.Absent:
-		if !recover {
-			return ""
-		}
-		return "No interrupted first installation was found. Recovery does not install a release."
+	case skeleupdate.Absent:
+		return ""
 	default:
 		return "An official destination is occupied or inconsistent. Existing and historical installations are not adopted or replaced."
 	}

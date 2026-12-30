@@ -51,27 +51,35 @@ existing managed, historical or occupied destination instead of adopting or
 replacing it. Use the external package manager for an externally managed copy.
 The command does not change `skelefoo-dev` or edit shell settings.
 
-### Recover an interrupted first installation
+### Recover an interrupted transition
 
-If `install` reports a pending first installation, preserve both paths and
-wait for any active installation process to finish. Only if the installation
-is still pending, run `./skelefoo install --recover` from a trusted release
-build with the same pinned identity, even if the launcher is missing. It uses
+If the installation needs recovery, preserve both paths and wait for any active
+installation process to finish. Run `skelefoo recover`, or invoke `recover`
+by absolute path from a separately verified release executable with the same
+pinned identity if the launcher is missing. Recovery works offline using
 retained signed evidence; the original download files are not needed.
-Recovery requires its own consent (`--recover --yes` for automation), never
-enrolls a release, and never continues into an update or rollback. If a command
-or its output fails, inspect the reported paths and observed state before
-retrying. An error can
-follow a visible change, and empty parent directories can remain. Do not edit
-administrative records or delete existing paths to force a retry.
+It replaces the unreleased `install --recover` form, which is not an alias.
+
+Confirm explicitly (Enter declines), or pass `--yes` for automation. This
+consent authorizes reconciling **whatever pending transition the engine finds
+when it acquires the lock**, not a snapshot of an earlier observation. If a
+concurrent operation already finished and the installation verifies, recovery
+can succeed without making changes. Recovery does not start another update,
+installation or rollback.
+
+If an operation or its output fails, inspect the reported paths and observed
+state before retrying. An error can follow a visible change. An unsuccessful
+first install may leave empty parent directories. Do not edit administrative
+records or delete existing paths to force a retry.
 
 ### Installation output and exit status
 
-JSON v1 uses `command: "install"` in both modes. Success (`ok: true`, exit 0)
-has `result.status` (`installed` or `recovered`), `result.version` (confirmed
-tag), `result.launcher`, and `result.home` (the managed root). Failures have
-`ok: false` and an `error` with `id` and `message`. Human diagnostics go to
-stderr; JSON uses stdout and never prompts.
+JSON v1 uses `command: "install"` or `command: "recover"` as invoked.
+Success (`ok: true`, exit 0) has `result.status` (`installed` or `recovered`),
+`result.version` (observed confirmed tag), `result.launcher`, and
+`result.home` (the managed root). `recovered` includes the verified no-op.
+Failures have `ok: false` and an `error` with `id` and `message`. Human
+diagnostics go to stderr; JSON uses stdout and never prompts.
 
 | Exit | Meaning |
 | --- | --- |
@@ -251,10 +259,10 @@ skelefoo update --check
 skelefoo update --check --format json
 ```
 
-SkeleFoo is offline by default. Only an explicit update request on a versioned
-build queries public GitHub release metadata. No release assets are downloaded,
-authenticated or installed.
-Help and invalid requests never query GitHub. Bare `update` is a usage error (exit 3).
+SkeleFoo is offline by default. Explicit update requests on versioned builds
+can query public GitHub release metadata. Check mode never downloads release
+assets, authenticates them or changes the installation. Help and usage errors
+never query GitHub.
 
 Read `result.status` in JSON v1. All four outcomes exit 0:
 
@@ -344,7 +352,6 @@ without `--to`, discovery first selects the target. Reactivation would swap
 the active and retained versions. A stale running identity, incompatible
 registration or pending transition still blocks the plan. Inspection does not
 verify either release, establish eligibility to write or authorize activation.
-No update or rollback execution is exposed by this command.
 
 JSON v1 retains `current_version` (running build), `installation`, `applicability`
 (`not_applicable`, `blocked` or `conditional`), `actions`, `blockers` and
@@ -369,6 +376,43 @@ exit 2 with `ok: true`, including inconsistent layouts and occupied destinations
 target if local checks allow a conditional plan. Discovery or registration
 inspection errors and non-newer exact targets exit 1 (`update.check-failed`);
 usage errors exit 3.
+
+### Apply an update
+
+These forms are implemented in this checkout, not the published v0.5.0 binary.
+They require a trusted native macOS ARM64 release build with cgo, a pinned
+public identity, and a compatible registered installation running its active
+release. This checkout's production pin is empty.
+
+```sh
+skelefoo update
+skelefoo update --to vX.Y.Z
+skelefoo update --to vX.Y.Z --yes --format json
+```
+
+Without `--to`, `FindUpdate` selects the highest newer stable release with the
+matching archive. With `--to`, only that exact newer tag is eligible:
+application authenticates it or fails, even if preview could not confirm
+availability. Equal and older tags are rejected, including retained tags.
+An eligible exact retained target is reactivated offline instead of downloaded.
+There is no standalone rollback command. A successful transition retains the
+formerly active release.
+
+The terminal prompt names both versions and defaults to no. Without a terminal
+or with JSON, `--yes` is required; JSON alone is not consent. The engine verifies
+the authorized pair under its lock. If the active version differs, the CLI
+does not reuse consent, reselect a release or retry the operation. Tag equality
+does not detect an intervening change back to the same tag. If recovery is
+needed, run [`recover` separately](#recover-an-interrupted-transition).
+
+On success, JSON v1 uses `command: "update"` and reports `status: "updated"` or
+`"reactivated"` with the observed `version`, `previous_version`, `home` and
+`launcher`. If default discovery finds no eligible target and the release
+check confirms `up_to_date` or `ahead`, the command returns that read-only
+release report without attempting activation. Refusals exit 2, including
+`update.active-changed` for a stale source. Operation or output failure exits
+1; an output failure does not undo a change. Check the observed state before
+retrying.
 
 ### Read engineering guides offline
 
@@ -418,6 +462,8 @@ Both forms show the same human help without running the operation:
 | Inspect a skill | `skelefoo help skills inspect` | `skelefoo skills inspect --help` |
 | Preview skill installation | `skelefoo help skills install` | `skelefoo skills install --help` |
 | Install the official CLI | `skelefoo help install` | `skelefoo install --help` |
+| Manage updates | `skelefoo help update` | `skelefoo update --help` |
+| Recover the official CLI | `skelefoo help recover` | `skelefoo recover --help` |
 
 In human mode these topics now exit 0 instead of 3 after `help`. Invalid arguments still produce usage errors even with `--help`.
 JSON v1 still rejects explicit topics (`help init --format json`, exit 3). `init --help --format json` returns the global catalog.

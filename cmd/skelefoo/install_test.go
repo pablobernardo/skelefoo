@@ -85,18 +85,15 @@ func TestInstallLayoutBlockers(t *testing.T) {
 	for _, tc := range []struct {
 		name, active, want string
 		state              skeleupdate.InstallationStatus
-		recover            bool
 	}{
-		{"vacant enrollment", "", "", skeleupdate.Absent, false},
-		{"no pending recovery", "", "No interrupted first installation was found. Recovery does not install a release.", skeleupdate.Absent, true},
-		{"first enrollment already pending", "", "First installation is pending. Wait for any active installation process to finish. If it is still pending, run install --recover from a trusted release build.", skeleupdate.RecoveryRequired, false},
-		{"first enrollment recovery", "", "", skeleupdate.RecoveryRequired, true},
-		{"update pending", "v1.2.3", "A non-enrollment transition is pending. This command can recover first installation only.", skeleupdate.RecoveryRequired, true},
-		{"already managed", "v1.2.3", "SkeleFoo v1.2.3 is already managed. First installation does not replace or update it.", skeleupdate.Managed, false},
-		{"occupied or historical", "", "An official destination is occupied or inconsistent. Existing and historical installations are not adopted or replaced.", skeleupdate.Inconsistent, false},
+		{"vacant enrollment", "", "", skeleupdate.Absent},
+		{"first enrollment already pending", "", "First installation is pending. Wait for any active installation process to finish. If it is still pending, run recover from a trusted release build.", skeleupdate.RecoveryRequired},
+		{"update pending", "v1.2.3", "A transition is pending. Run recover from a trusted release build after any active installation process finishes.", skeleupdate.RecoveryRequired},
+		{"already managed", "v1.2.3", "SkeleFoo v1.2.3 is already managed. First installation does not replace or update it.", skeleupdate.Managed},
+		{"occupied or historical", "", "An official destination is occupied or inconsistent. Existing and historical installations are not adopted or replaced.", skeleupdate.Inconsistent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := installLayoutBlocker(skeleupdate.InstallationInfo{Status: tc.state, ActiveTag: tc.active}, tc.recover); got != tc.want {
+			if got := installLayoutBlocker(skeleupdate.InstallationInfo{Status: tc.state, ActiveTag: tc.active}); got != tc.want {
 				t.Fatalf("blocker=%q; want %q", got, tc.want)
 			}
 		})
