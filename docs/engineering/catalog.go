@@ -3,7 +3,7 @@ package engineering
 
 import _ "embed"
 
-const KnowledgeVersion = "0.3.0"
+const KnowledgeVersion = "0.4.0"
 
 //go:embed cli-experience.md
 var cli string

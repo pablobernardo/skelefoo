@@ -28,6 +28,12 @@ Prefer a deterministic check when the expected result is known. For a wording ch
 - **Differential checks:** run the baseline and candidate with equivalent inputs and starting state. Identify intended differences in advance. Agreement on those inputs can hide a defect shared by both versions.
 - **Properties and combinations:** state a rule that holds across inputs, then vary interacting conditions. If a preview promises no writes, try both empty and occupied destinations through direct paths and aliases. Check for writes during execution if a final snapshot could miss temporary changes.
 
+A reviewer reports that `tool show ''` accepts an empty name. Use the simplest setup that can establish the claim. Check that the verifier can run the exact candidate and access the fixture. Pass one empty argument, not zero arguments. Compare both versions from equivalent state.
+
+If the contract requires rejection, success only on the candidate is a regression. Success on both reveals an inherited defect. Rejection on both refutes that specific claim only if the target and conditions match. A different build is inconclusive; a fixture failure before launch says nothing about the parser.
+
+A comparison answers what changed. A permanent regression test protects the contract: after a fix, assert the expected error, exit status and absence of unintended writes.
+
 ## Materialize the intended candidate
 
 Identify the source by commit and tree, or record the base and exact snapshot for uncommitted work.
