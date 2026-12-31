@@ -1,7 +1,6 @@
 # Pragmatic Architecture
 
-> Editorial draft outside Knowledge 0.4.0. ID: `architecture`. Status: `proposed`.
-> Catalog summary: Decide where rules belong, what to share and when to separate responsibilities.
+Status: Proposed
 
 Share rules, not layers. Separate responsibilities, not directories. Abstract when the need is real.
 
@@ -15,7 +14,7 @@ Choose technology for the product's needs. A desktop framework can handle intera
 
 Find where the product already decides whether an operation may proceed. A CLI can call a concrete engine directly. If a GUI adds the same operation, let both call the same validation logic. The GUI can flag an error early, but execution still checks the request and the caller's authority.
 
-Let each interface translate its inputs into values the engine understands, so the engine need not import a GUI framework or parse CLI flags. For differences in exposed operations, permissions and results, see [Tools for people, automation and agents](../engineering/intelligent-tooling.md).
+Let each interface translate its inputs into values the engine understands, so the engine need not import a GUI framework or parse CLI flags. For differences in exposed operations, permissions and results, see [Tools for people, automation and agents](intelligent-tooling.md).
 
 ## What should be shared?
 

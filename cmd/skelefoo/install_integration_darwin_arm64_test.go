@@ -635,7 +635,7 @@ func assertIntegrationInstalled(t *testing.T, home, elsewhere string, release in
 		args          []string
 		command, part string
 	}{
-		{[]string{"guides", "list"}, "guides.list", `"knowledge_version":"0.4.0"`},
+		{[]string{"guides", "list"}, "guides.list", `"knowledge_version":"0.5.0"`},
 		{[]string{"audit", "."}, "audit", `"result":`},
 		{[]string{"init", "./demo", "--profile", "go-cli", "--name", "Example", "--id", "example", "--module", "example.com/example", "--dry-run"}, "init", `"result":`},
 	} {

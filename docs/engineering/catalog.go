@@ -3,7 +3,10 @@ package engineering
 
 import _ "embed"
 
-const KnowledgeVersion = "0.4.0"
+const KnowledgeVersion = "0.5.0"
+
+//go:embed architecture.md
+var architecture string
 
 //go:embed cli-experience.md
 var cli string
@@ -40,6 +43,7 @@ type Guide struct {
 // Catalog returns an independent copy in ID order.
 func Catalog() []Guide {
 	return []Guide{
+		{"architecture", "Pragmatic Architecture", "proposed", "Decide where rules belong, what to share and when to separate responsibilities.", architecture},
 		{"cli-experience", "CLI experience for people and automation", "proposed", "Design CLIs for people and automation.", cli},
 		{"development-workflow", "Development workflow", "recommended", "Plan, verify and integrate engineering changes.", workflow},
 		{"documentation", "Documentation by reader and task", "proposed", "Write documentation by reader and task.", documentation},

@@ -27,6 +27,7 @@ func testGuides(t *testing.T, binary string) {
 	var catalog []map[string]string
 	var list strings.Builder
 	for _, g := range []struct{ id, title, status, summary, marker string }{
+		{"architecture", "Pragmatic Architecture", "proposed", "Decide where rules belong, what to share and when to separate responsibilities.", "Status: Proposed"},
 		{"cli-experience", "CLI experience for people and automation", "proposed", "Design CLIs for people and automation.", "Proposed recommendations"},
 		{"development-workflow", "Development workflow", "recommended", "Plan, verify and integrate engineering changes.", "Recommended practice · Voluntary adoption"},
 		{"documentation", "Documentation by reader and task", "proposed", "Write documentation by reader and task.", "Proposed recommendations"},
@@ -54,13 +55,13 @@ func testGuides(t *testing.T, binary string) {
 		meta["content"] = body
 		expected, _ := json.Marshal(meta)
 		delete(meta, "content")
-		assertJSON(t, check(args+" --format json", 0, ""), `{"api_version":"v1","command":"guides.show","ok":true,"result":{"knowledge_version":"0.4.0","guide":`+string(expected)+`}}`)
+		assertJSON(t, check(args+" --format json", 0, ""), `{"api_version":"v1","command":"guides.show","ok":true,"result":{"knowledge_version":"0.5.0","guide":`+string(expected)+`}}`)
 	}
 	if got := check("guides list", 0, ""); got != list.String() {
 		t.Errorf("unexpected list %q", got)
 	}
 	expected, _ := json.Marshal(catalog)
-	assertJSON(t, check("guides list --format json", 0, ""), `{"api_version":"v1","command":"guides.list","ok":true,"result":{"knowledge_version":"0.4.0","guides":`+string(expected)+`}}`)
+	assertJSON(t, check("guides list --format json", 0, ""), `{"api_version":"v1","command":"guides.list","ok":true,"result":{"knowledge_version":"0.5.0","guides":`+string(expected)+`}}`)
 	for _, topic := range []string{"guides", "guides list", "guides show"} {
 		out := check("help "+topic, 0, "")
 		if !strings.Contains(out, "skelefoo "+topic) || out != check(topic+" --help", 0, "") {
