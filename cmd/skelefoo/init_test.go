@@ -179,7 +179,7 @@ func testInitCLI(t *testing.T, binary string) {
 					t.Fatalf("expected one staging directory: %v %v; exit=%d, stdout=%q, stderr=%q", stages, err, exit, stdout, stderr)
 				}
 				stage := stages[0]
-				message := fmt.Sprintf(`Project initialization partially completed at %q; created ["." ".gitignore"]: %q`, stage, `write file ".gitignore": write .gitignore: file too large`)
+				message := fmt.Sprintf(`Project initialization partially completed at %q; created ["." ".gitattributes"]: %q`, stage, `write file ".gitattributes": write .gitattributes: file too large`)
 				if mode == "json" {
 					if exit != 1 || stderr != "" {
 						t.Errorf("exit=%d, stderr=%q; want exit=1 and empty stderr", exit, stderr)
@@ -195,7 +195,7 @@ func testInitCLI(t *testing.T, binary string) {
 				if entry := after[stage]; !entry.mode.IsDir() || entry.mode.Perm() != 0o700 {
 					t.Errorf("expected private staging directory: %+v", entry)
 				}
-				file := filepath.Join(stage, ".gitignore")
+				file := filepath.Join(stage, ".gitattributes")
 				if entry := after[file]; !entry.mode.IsRegular() || entry.content != "" {
 					t.Errorf("expected retained empty file: %+v", entry)
 				}
@@ -219,7 +219,7 @@ func testInitCLI(t *testing.T, binary string) {
 			}
 		})
 		t.Run("generate projects", func(t *testing.T) {
-			created := strings.Fields(`. .gitignore AGENTS.md GOVERNANCE.md README.md
+			created := strings.Fields(`. .gitattributes .gitignore AGENTS.md GOVERNANCE.md README.md
 				cmd cmd/exampletool cmd/exampletool/main.go cmd/exampletool/main_test.go
 				docs docs/design.md docs/odd docs/odd/README.md docs/odd/SAMPLE-000.md go.mod`)
 			for _, tt := range []struct {
