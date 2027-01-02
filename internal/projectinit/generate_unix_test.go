@@ -117,7 +117,7 @@ func TestWriteCollisionAndFinalVerification(t *testing.T) {
 			err = tree.write(&plan)
 			switch change {
 			case "file collision", "directory collision":
-				want := []string{".", ".gitignore", "AGENTS.md", "GOVERNANCE.md"}
+				want := []string{".", ".gitattributes", ".gitignore", "AGENTS.md", "GOVERNANCE.md"}
 				if change == "directory collision" {
 					want = append(want, "README.md")
 				}

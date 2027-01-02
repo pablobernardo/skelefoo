@@ -38,14 +38,21 @@ func TestPreview(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(plan, again) || !reflect.DeepEqual(plan, want) {
 		t.Fatalf("unexpected or unstable plan: %+v (%v)", plan, err)
 	}
-	paths := strings.Fields(".gitignore AGENTS.md GOVERNANCE.md README.md cmd/example-tool/main.go cmd/example-tool/main_test.go docs/design.md docs/odd/README.md docs/odd/SAMPLE2-000.md go.mod")
+	paths := strings.Fields(".gitattributes .gitignore AGENTS.md GOVERNANCE.md README.md cmd/example-tool/main.go cmd/example-tool/main_test.go docs/design.md docs/odd/README.md docs/odd/SAMPLE2-000.md go.mod")
 	if len(plan.Files) != len(paths) {
 		t.Fatalf("got %d files, want %d", len(plan.Files), len(paths))
 	}
 	for i, file := range plan.Files {
+		if strings.Contains(string(file.Content), "\r") {
+			t.Errorf("%s contains a carriage return", file.Path)
+		}
 		if file.Path != paths[i] || len(file.Content) == 0 || file.SHA256 != fmt.Sprintf("%x", sha256.Sum256(file.Content)) {
 			t.Fatalf("unexpected file %s at %d", file.Path, i)
 		}
+	}
+	const attributes = "*.go text eol=lf\ngo.mod text eol=lf\ngo.sum text eol=lf\n"
+	if got := string(plan.Files[0].Content); got != attributes {
+		t.Errorf("unexpected .gitattributes: %q", got)
 	}
 	encoded, err := json.Marshal(plan)
 	var decoded projectinit.Plan

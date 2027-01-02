@@ -52,7 +52,7 @@ skelefoo init ./example --profile go-cli --name Example \
   --id example --module example.com/example --dry-run
 ```
 
-Look for the `skelefoo/go-cli@1` plan and ten file paths. Add `--verbose` for planned SHA-256 digests. Nothing is written.
+Look for the `skelefoo/go-cli@1` plan and review the listed paths. Add `--verbose` for planned SHA-256 digests. Nothing is written.
 [Understand the arguments and generate your project](docs/user/README.md#plan-your-first-project).
 Generation requires a new destination, even if an empty directory passes preview.
 

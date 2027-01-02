@@ -149,11 +149,13 @@ skelefoo init ./example --profile go-cli --name Example \
 - `--id` starts with a lowercase ASCII letter and uses lowercase ASCII letters and digits only. It sets the task prefix (`EXAMPLE`).
 - `--module` sets the Go module path. Use a lowercase dotted host followed by a project path. No host is contacted.
 
-Look for `skelefoo/go-cli@1` and ten file paths. Add `--verbose` to see planned SHA-256 digests.
+Look for `skelefoo/go-cli@1` and review the listed paths. Add `--verbose` to see planned SHA-256 digests.
 A preview neither reserves the destination nor tests write access. Even an empty directory can pass preview but block generation.
 
 The starter includes a Go module, a command with tests, and project documentation.
-Compare the listed paths with what you intend to create. Add `--format json` to capture the plan for automation.
+The development build adds an eleventh file to the ten in v0.5.0: `.gitattributes` keeps
+`*.go`, `go.mod` and `go.sum` on LF during Git checkout. Existing projects are not updated.
+For automation, use `--format json` and read the plan from the CLI version you will run rather than assuming a fixed file count.
 
 ## Generate the project
 
